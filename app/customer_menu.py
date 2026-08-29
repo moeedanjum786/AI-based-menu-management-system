@@ -1,19 +1,18 @@
 """
 Smart Menu System - Customer Interface
-Mobile-responsive menu for customers
+With owner-controlled ranking and sentiment-ready design
 """
 
 import streamlit as st
-import pandas as pd
 from database.connection import execute_query_dict, execute_query
 import os
 from dotenv import load_dotenv
-from datetime import datetime
+import textwrap
 
 load_dotenv()
 
 # ============================================================
-# PAGE CONFIGURATION
+# PAGE CONFIG
 # ============================================================
 st.set_page_config(
     page_title="Smart Menu System",
@@ -37,9 +36,7 @@ st.markdown("""
         border-radius: 10px;
         font-size: 16px;
     }
-    .stButton>button:hover {
-        background-color: #FF3333;
-    }
+    .stButton>button:hover { background-color: #FF3333; }
     .menu-item-card {
         border: 2px solid #e0e0e0;
         padding: 1.5rem;
@@ -52,6 +49,16 @@ st.markdown("""
     h3 { color: #FF4B4B; margin-bottom: 0.5rem; }
     .price-tag { color: #FF4B4B; font-weight: bold; font-size: 1.2rem; }
     .rating { color: #FFD700; font-size: 1.1rem; }
+    .badge {
+        display: inline-block;
+        padding: 0.25rem 0.5rem;
+        border-radius: 5px;
+        font-size: 0.75rem;
+        font-weight: bold;
+        margin-right: 0.25rem;
+    }
+    .badge-bestseller { background-color: #FFD700; color: #000; }
+    .badge-featured { background-color: #FF4B4B; color: #fff; }
     </style>
 """, unsafe_allow_html=True)
 
@@ -60,31 +67,46 @@ st.markdown("""
 # ============================================================
 
 def get_table_info(table_id):
+    """Get table information"""
     query = "SELECT * FROM tables WHERE table_id = %s AND is_active = TRUE"
     result = execute_query_dict(query, (table_id,))
     return result[0] if result else None
 
 def get_all_cuisines():
+    """Get all cuisines"""
     query = "SELECT * FROM cuisines ORDER BY cuisine_name"
     return execute_query_dict(query)
 
-def get_menu_items_by_cuisine(cuisine_id=None):
+def get_menu_items_by_cuisine(cuisine_id=None, ranking_mode='owner'):
+    """
+    Get menu items with ranking
+    
+    ranking_mode:
+    - 'owner': Use owner_rank
+    - 'rating': Use current_rating (for future sentiment-based ranking)
+    """
+    
+    if ranking_mode == 'owner':
+        order_by = "mi.owner_rank ASC"
+    else:
+        order_by = "mi.current_rating DESC, mi.review_count DESC"
+    
     if cuisine_id:
-        query = """
+        query = f"""
             SELECT mi.*, c.cuisine_name 
             FROM menu_items mi
             JOIN cuisines c ON mi.cuisine_id = c.cuisine_id
             WHERE mi.cuisine_id = %s AND mi.is_available = TRUE
-            ORDER BY mi.item_name
+            ORDER BY {order_by}, mi.item_name
         """
         return execute_query_dict(query, (cuisine_id,))
     else:
-        query = """
+        query = f"""
             SELECT mi.*, c.cuisine_name 
             FROM menu_items mi
             JOIN cuisines c ON mi.cuisine_id = c.cuisine_id
             WHERE mi.is_available = TRUE
-            ORDER BY c.cuisine_name, mi.item_name
+            ORDER BY c.cuisine_name, {order_by}, mi.item_name
         """
         return execute_query_dict(query)
 
@@ -93,6 +115,7 @@ def get_menu_items_by_cuisine(cuisine_id=None):
 # ============================================================
 
 def initialize_session_state():
+    """Initialize session state"""
     if 'cart' not in st.session_state:
         st.session_state.cart = {}
     if 'table_id' not in st.session_state:
@@ -105,6 +128,7 @@ def initialize_session_state():
 # ============================================================
 
 def add_to_cart(item_id, item_name, price):
+    """Add item to cart"""
     if item_id in st.session_state.cart:
         st.session_state.cart[item_id]['quantity'] += 1
     else:
@@ -115,6 +139,7 @@ def add_to_cart(item_id, item_name, price):
         }
 
 def remove_from_cart(item_id):
+    """Remove/decrease item from cart"""
     if item_id in st.session_state.cart:
         if st.session_state.cart[item_id]['quantity'] > 1:
             st.session_state.cart[item_id]['quantity'] -= 1
@@ -122,9 +147,11 @@ def remove_from_cart(item_id):
             del st.session_state.cart[item_id]
 
 def clear_cart():
+    """Clear cart"""
     st.session_state.cart = {}
 
 def calculate_totals():
+    """Calculate order totals"""
     subtotal = sum(
         item['price'] * item['quantity'] 
         for item in st.session_state.cart.values()
@@ -149,6 +176,7 @@ def calculate_totals():
 # ============================================================
 
 def place_order(table_id):
+    """Place order in database"""
     if not st.session_state.cart:
         return False
     
@@ -174,6 +202,7 @@ def place_order(table_id):
         
         order_id = result[0][0]
         
+        # Insert order items
         for item_id, item_data in st.session_state.cart.items():
             item_query = """
                 INSERT INTO order_items 
@@ -181,11 +210,15 @@ def place_order(table_id):
                 VALUES (%s, %s, %s, %s, %s)
             """
             subtotal = item_data['price'] * item_data['quantity']
-            execute_query(item_query, (order_id, item_id, item_data['quantity'], 
-                                      item_data['price'], subtotal))
+            execute_query(
+                item_query,
+                (order_id, item_id, item_data['quantity'], item_data['price'], subtotal)
+            )
         
         clear_cart()
         st.session_state.order_placed = True
+        st.session_state.last_order_id = order_id
+        
         return True
         
     except Exception as error:
@@ -197,6 +230,7 @@ def place_order(table_id):
 # ============================================================
 
 def display_menu_items(items):
+    """Display menu items in grid"""
     if not items:
         st.info("📭 No items available")
         return
@@ -212,14 +246,37 @@ def display_menu_items(items):
                 item = items[idx]
                 
                 with col:
-                    st.markdown(f"""
-                        <div class="menu-item-card">
-                            <h3>{item['item_name']}</h3>
-                            <p style='color: #666; font-size: 14px;'>{item['description']}</p>
-                            <p class='price-tag'>Rs. {item['price']:.0f}</p>
-                            <p class='rating'>⭐ {item['average_rating']:.1f}/5.0</p>
-                        </div>
-                    """, unsafe_allow_html=True)
+                    # Badges
+                    badges = ""
+                    if item.get('is_best_seller'):
+                        badges += '<span class="badge badge-bestseller">⭐ BEST SELLER</span>'
+                    if item.get('is_featured'):
+                        badges += '<span class="badge badge-featured">✨ FEATURED</span>'
+                    
+                    # Reviews info
+                    reviews_text = ""
+                    if item.get('review_count', 0) > 0:
+                        pos = item.get('positive_reviews', 0)
+                        neg = item.get('negative_reviews', 0)
+                        reviews_text = f"<p style='font-size: 0.85rem; color: #666;'>👍 {pos} positive | 👎 {neg} negative</p>"
+                    
+                    # Build as ONE continuous line — no newlines/indentation.
+                    # This avoids Streamlit's markdown parser treating a
+                    # whitespace-only line (when badges/reviews_text is "")
+                    # as a blank line, which closes the HTML block early and
+                    # dumps the rest as a literal indented code block.
+                    card_html = (
+                        '<div class="menu-item-card">'
+                        f'{badges}'
+                        f'<h3>{item["item_name"]}</h3>'
+                        f'<p style="color: #666; font-size: 14px;">{item["description"]}</p>'
+                        f'<p class="price-tag">Rs. {item["price"]:.0f}</p>'
+                        f'<p class="rating">⭐ {item["current_rating"]:.1f}/5.0 '
+                        f'({item["review_count"]} reviews)</p>'
+                        f'{reviews_text}'
+                        '</div>'
+                    )
+                    st.markdown(card_html, unsafe_allow_html=True)
                     
                     if st.button("➕ Add to Cart", key=f"add_{item['item_id']}", 
                                use_container_width=True):
@@ -228,6 +285,7 @@ def display_menu_items(items):
                         st.rerun()
 
 def display_cart():
+    """Display cart in sidebar"""
     with st.sidebar:
         st.header("🛒 Your Cart")
         
@@ -283,6 +341,8 @@ def display_cart():
 # ============================================================
 
 def main():
+    """Main application"""
+    
     initialize_session_state()
     
     query_params = st.query_params
@@ -290,8 +350,10 @@ def main():
     
     if st.session_state.order_placed:
         st.success("✅ Order placed successfully!")
-        st.info("🧑‍🍳 Being prepared. Thank you!")
+        st.info("🧑‍🍳 Your order is being prepared. Thank you!")
+        st.caption("You'll be asked to provide feedback after your meal.")
         st.session_state.order_placed = False
+        
         if st.button("📋 Order More"):
             st.rerun()
     
@@ -300,6 +362,7 @@ def main():
         table_info = get_table_info(table_id)
         
         if table_info:
+            # Header
             col1, col2 = st.columns([3, 1])
             
             with col1:
@@ -313,6 +376,13 @@ def main():
             
             st.markdown("---")
             
+            # Ranking mode info
+            ranking_mode = os.getenv('DEFAULT_RANKING_MODE', 'owner_choice')
+            
+            if ranking_mode == 'owner_choice':
+                st.info("🌟 Menu arranged by restaurant's recommended dishes")
+            
+            # Cuisine filter
             cuisines = get_all_cuisines()
             
             col1, col2 = st.columns([3, 1])
@@ -329,26 +399,37 @@ def main():
             
             st.markdown("---")
             
+            # Display menu
             if selected == '🍴 All':
-                menu_items = get_menu_items_by_cuisine()
+                menu_items = get_menu_items_by_cuisine(ranking_mode='owner')
                 st.header("🍽️ All Items")
                 
                 for cuisine in cuisines:
-                    cuisine_items = [i for i in menu_items if i['cuisine_id'] == cuisine['cuisine_id']]
+                    cuisine_items = [
+                        i for i in menu_items 
+                        if i['cuisine_id'] == cuisine['cuisine_id']
+                    ]
                     if cuisine_items:
                         st.subheader(cuisine['cuisine_name'])
                         st.caption(cuisine['description'])
                         display_menu_items(cuisine_items)
                         st.markdown("---")
             else:
-                cuisine_id = next((c['cuisine_id'] for c in cuisines if c['cuisine_name'] == selected), None)
+                cuisine_id = next(
+                    (c['cuisine_id'] for c in cuisines if c['cuisine_name'] == selected),
+                    None
+                )
                 if cuisine_id:
-                    menu_items = get_menu_items_by_cuisine(cuisine_id)
-                    desc = next((c['description'] for c in cuisines if c['cuisine_id'] == cuisine_id), "")
+                    menu_items = get_menu_items_by_cuisine(cuisine_id, ranking_mode='owner')
+                    desc = next(
+                        (c['description'] for c in cuisines if c['cuisine_id'] == cuisine_id),
+                        ""
+                    )
                     st.header(selected)
                     st.caption(desc)
                     display_menu_items(menu_items)
             
+            # Display cart
             display_cart()
             
         else:

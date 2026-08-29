@@ -7,7 +7,7 @@ import os
 from database.connection import execute_query_dict, execute_query
 
 class QRCodeGenerator:
-    """Generates QR codes for restaurant tables"""
+    """Generates QR codes for tables"""
     
     def __init__(self, base_url="http://localhost:8501"):
         self.base_url = base_url
@@ -15,19 +15,21 @@ class QRCodeGenerator:
         
         if not os.path.exists(self.qr_dir):
             os.makedirs(self.qr_dir)
-            print(f"📁 Created directory: {self.qr_dir}")
+            print(f"📁 Created: {self.qr_dir}")
     
     def generate_table_qr_codes(self):
-        """Generate QR codes for all active tables"""
+        """Generate QR codes for all tables"""
         
         print("\n" + "="*60)
         print("📱 GENERATING QR CODES")
         print("="*60 + "\n")
         
-        tables = execute_query_dict("SELECT table_id, table_number FROM tables WHERE is_active = TRUE")
+        tables = execute_query_dict(
+            "SELECT table_id, table_number FROM tables WHERE is_active = TRUE"
+        )
         
         if not tables:
-            print("❌ No tables found")
+            print("❌ No tables found\n")
             return
         
         print(f"Found {len(tables)} tables\n")
@@ -61,21 +63,23 @@ class QRCodeGenerator:
             filepath = os.path.join(self.qr_dir, filename)
             img.save(filepath)
             
-            update_query = "UPDATE tables SET qr_code_path = %s WHERE table_id = %s"
-            execute_query(update_query, (filepath, table_id))
+            execute_query(
+                "UPDATE tables SET qr_code_path = %s WHERE table_id = %s",
+                (filepath, table_id)
+            )
             
             print(f"✅ {table_number}: {filepath}")
             return True
             
         except Exception as error:
-            print(f"❌ Error for {table_number}: {error}")
+            print(f"❌ {table_number}: {error}")
             return False
     
     def print_instructions(self):
         print("="*60)
-        print("📋 NEXT STEPS:")
-        print("  1. Check folder: static/qr_codes/")
-        print("  2. Print QR code images")
+        print("📋 INSTRUCTIONS:")
+        print("  1. Check: static/qr_codes/")
+        print("  2. Print QR codes")
         print("  3. Place on tables")
         print("  4. Test: http://localhost:8501/?table_id=1")
         print("="*60 + "\n")
