@@ -1,6 +1,6 @@
 -- ================================================
--- SMART MENU SYSTEM - DATABASE SCHEMA
--- With Sentiment Analysis & Dynamic Ranking
+-- SMART MENU SYSTEM - COMPLETE DATABASE SCHEMA
+-- Version 2.0 - With Budget & Alternatives Support
 -- ================================================
 
 DROP TABLE IF EXISTS reviews CASCADE;
@@ -33,7 +33,7 @@ CREATE TABLE tables (
 );
 
 -- ================================================
--- TABLE 3: MENU ITEMS (EXTENDED)
+-- TABLE 3: MENU ITEMS (FULL SCHEMA)
 -- ================================================
 CREATE TABLE menu_items (
     item_id SERIAL PRIMARY KEY,
@@ -62,17 +62,27 @@ CREATE TABLE menu_items (
 );
 
 -- ================================================
--- TABLE 4: ORDERS
+-- TABLE 4: ORDERS (WITH BUDGET TRACKING)
 -- ================================================
 CREATE TABLE orders (
     order_id SERIAL PRIMARY KEY,
     table_id INTEGER REFERENCES tables(table_id),
     order_status VARCHAR(50) DEFAULT 'pending',
+    
+    -- Budget fields
+    customer_budget DECIMAL(10, 2),
+    budget_exceeded BOOLEAN DEFAULT FALSE,
+    customer_accepted_overbudget BOOLEAN DEFAULT FALSE,
+    
+    -- Amount fields
     total_amount DECIMAL(10, 2) NOT NULL,
     tax_amount DECIMAL(10, 2) DEFAULT 0.00,
     service_charge DECIMAL(10, 2) DEFAULT 0.00,
     grand_total DECIMAL(10, 2) NOT NULL,
+    
+    -- Feedback
     feedback_submitted BOOLEAN DEFAULT FALSE,
+    
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     completed_at TIMESTAMP
 );
@@ -91,24 +101,17 @@ CREATE TABLE order_items (
 );
 
 -- ================================================
--- TABLE 6: REVIEWS (NEW)
+-- TABLE 6: REVIEWS
 -- ================================================
 CREATE TABLE reviews (
     review_id SERIAL PRIMARY KEY,
     order_id INTEGER REFERENCES orders(order_id),
     item_id INTEGER REFERENCES menu_items(item_id),
-    
-    -- Review content
     rating INTEGER CHECK (rating >= 1 AND rating <= 5),
     review_text TEXT,
-    
-    -- Sentiment analysis results
-    sentiment VARCHAR(20),  -- 'positive', 'negative', 'neutral'
+    sentiment VARCHAR(20),
     sentiment_score DECIMAL(5, 4),
-    
-    -- Processing status
     is_processed BOOLEAN DEFAULT FALSE,
-    
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -119,11 +122,8 @@ CREATE INDEX idx_orders_table_id ON orders(table_id);
 CREATE INDEX idx_orders_status ON orders(order_status);
 CREATE INDEX idx_menu_items_cuisine ON menu_items(cuisine_id);
 CREATE INDEX idx_menu_items_rating ON menu_items(current_rating DESC);
+CREATE INDEX idx_menu_items_price ON menu_items(price);
 CREATE INDEX idx_order_items_order_id ON order_items(order_id);
 CREATE INDEX idx_reviews_item_id ON reviews(item_id);
-CREATE INDEX idx_reviews_sentiment ON reviews(sentiment);
 
--- ================================================
--- SUCCESS MESSAGE
--- ================================================
-SELECT 'Database schema created successfully!' AS message;
+SELECT 'Schema v2.0 created!' AS message;
