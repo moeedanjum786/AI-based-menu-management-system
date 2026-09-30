@@ -265,22 +265,23 @@ def get_price_range():
 
 def initialize_session_state():
     """Initialize all session state variables"""
-    
+
     defaults = {
-        'cart': {},
-        'table_id': None,
-        'budget': 0.0,
-        'budget_set': False,
-        'selected_cuisine': 'All',
-        'order_placed': False,
-        'last_order_id': None,
-        'show_budget_dialog': False,
-        'budget_choice': None,
-        'show_alternatives': False,
-        'alternatives': [],
-        'preference_submitted': False
+        'cart':                   {},
+        'table_id':               None,
+        'budget':                 0.0,
+        'budget_set':             False,
+        'selected_cuisine':       'All',
+        'order_placed':           False,
+        'last_order_id':          None,
+        'show_budget_dialog':     False,
+        'budget_choice':          None,
+        'show_alternatives':      False,
+        'alternatives':           [],
+        'preference_submitted':   False,
+        'proceed_error':          None       # ← NEW
     }
-    
+
     for key, value in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = value
@@ -668,54 +669,56 @@ def render_cart_sidebar():
     Render shopping cart in sidebar with
     complete bill breakdown and budget status.
     """
-    
+
     with st.sidebar:
         cart_count = get_cart_count()
-        st.markdown(
-            f"## 🛒 Cart ({cart_count} items)"
-        )
-        
+        st.markdown(f"## 🛒 Cart ({cart_count} items)")
+
         if not st.session_state.cart:
             st.info("Your cart is empty")
             st.caption("Add items from the menu")
             return
-        
+
         st.markdown("---")
-        
-        # Display each cart item
+
+        # ── Cart items ──
         for item_id, item in list(st.session_state.cart.items()):
             col1, col2, col3, col4 = st.columns([4, 1, 1, 1])
-            
+
             with col1:
                 st.markdown(f"**{item['name']}**")
-                st.caption(f"Rs. {item['price']:.0f} each")
-            
+                st.caption(f"Rs. {float(item['price']):.0f} each")
+
             with col2:
                 st.markdown(f"**×{item['quantity']}**")
-            
+
             with col3:
                 if st.button("➕", key=f"inc_{item_id}",
-                           help="Add one more"):
+                             help="Add one more"):
                     add_to_cart(item_id, item['name'], item['price'])
                     st.rerun()
-            
+
             with col4:
                 if st.button("➖", key=f"dec_{item_id}",
-                           help="Remove one"):
+                             help="Remove one"):
                     remove_one_from_cart(item_id)
                     st.rerun()
-            
-            # Item subtotal
-            item_subtotal = item['price'] * item['quantity']
+
+            item_subtotal = float(item['price']) * int(item['quantity'])
             st.caption(f"Subtotal: Rs. {item_subtotal:.0f}")
             st.markdown("---")
-        
-        # ---- BILL BREAKDOWN ----
+
+        # ── Bill breakdown ──
+        from utils.budget_manager import (
+            calculate_subtotal, calculate_grand_total,
+            check_budget_status, to_float
+        )
+
         subtotal = calculate_subtotal(st.session_state.cart)
-        totals = calculate_grand_total(subtotal)
-        
+        totals   = calculate_grand_total(subtotal)
+
         st.markdown("#### 📄 Bill Breakdown")
-        
+
         col1, col2 = st.columns(2)
         with col1:
             st.write("Subtotal:")
@@ -725,20 +728,18 @@ def render_cart_sidebar():
             st.write(f"Rs. {totals['subtotal']:.2f}")
             st.write(f"Rs. {totals['tax']:.2f}")
             st.write(f"Rs. {totals['service_charge']:.2f}")
-        
+
         st.markdown("---")
-        st.markdown(
-            f"### 💳 Total: Rs. {totals['grand_total']:.2f}"
-        )
-        
-        # ---- BUDGET STATUS ----
-        budget = st.session_state.get('budget', 0)
-        
+        st.markdown(f"### 💳 Total: Rs. {totals['grand_total']:.2f}")
+
+        # ── Budget status ──
+        budget = to_float(st.session_state.get('budget', 0) or 0)
+
         if budget > 0:
             budget_status = check_budget_status(
                 st.session_state.cart, budget
             )
-            
+
             if budget_status['is_over_budget']:
                 st.markdown(f"""
                 <div class="budget-over">
@@ -756,63 +757,90 @@ def render_cart_sidebar():
                     Remaining: Rs. {remaining:.2f}
                 </div>
                 """, unsafe_allow_html=True)
-        
+
         st.markdown("---")
-        
-        # ---- ACTION BUTTONS ----
+
+        # ── Show any error message ──
+        if st.session_state.get('proceed_error'):
+            st.error(st.session_state.proceed_error)
+            st.session_state.proceed_error = None
+
+        # ── Action buttons ──
         col1, col2 = st.columns(2)
-        
+
         with col1:
             if st.button("🗑️ Clear Cart",
-                        use_container_width=True):
+                         use_container_width=True):
                 clear_cart()
                 st.session_state.show_budget_dialog = False
-                st.session_state.show_alternatives = False
+                st.session_state.show_alternatives  = False
                 st.rerun()
-        
+
         with col2:
             if st.button("📋 Proceed",
-                        type="primary",
-                        use_container_width=True):
+                         type="primary",
+                         use_container_width=True):
                 handle_proceed_to_order()
                 st.rerun()
-        
-        # Edit preferences button
+
+        # ── Edit preferences ──
         st.markdown("---")
         if st.button("✏️ Edit Preferences",
-                    use_container_width=True):
+                     use_container_width=True):
             st.session_state.preference_submitted = False
-            st.session_state.budget_set = False
+            st.session_state.budget_set           = False
             clear_cart()
-            st.session_state.show_budget_dialog = False
-            st.session_state.show_alternatives = False
+            st.session_state.show_budget_dialog   = False
+            st.session_state.show_alternatives    = False
             st.rerun()
 
 def handle_proceed_to_order():
     """
     Handle the proceed to order button click.
-    Checks budget and sets appropriate dialog state.
+
+    Logic:
+        - If cart is empty        → show warning, do nothing
+        - If no budget set        → place order directly
+        - If within budget        → place order directly
+        - If over budget          → show budget exceeded dialog
     """
-    budget = st.session_state.get('budget', 0)
-    
-    if budget > 0:
+    # Guard: empty cart
+    if not st.session_state.cart:
+        st.session_state.proceed_error = "Cart is empty. Add items first."
+        return
+
+    budget = float(st.session_state.get('budget', 0) or 0)
+
+    if budget <= 0:
+        # ── No budget set: place order immediately ──
+        success = place_order(
+            table_id=st.session_state.table_id,
+            budget=0.0,
+            budget_exceeded=False,
+            customer_accepted_overbudget=False
+        )
+        if not success:
+            st.session_state.proceed_error = "Failed to place order. Please try again."
+    else:
         budget_status = check_budget_status(
             st.session_state.cart, budget
         )
-        
+
         if budget_status['is_over_budget']:
-            # Show budget dialog
+            # ── Over budget: show dialog ──
             st.session_state.show_budget_dialog = True
-            st.session_state.budget_choice = None
-            st.session_state.show_alternatives = False
+            st.session_state.budget_choice      = None
+            st.session_state.show_alternatives  = False
         else:
-            # Within budget - proceed directly
-            st.session_state.show_budget_dialog = False
-            st.session_state.show_alternatives = False
-    else:
-        # No budget set - proceed directly
-        st.session_state.show_budget_dialog = False
-        st.session_state.show_alternatives = False
+            # ── Within budget: place order immediately ──
+            success = place_order(
+                table_id=st.session_state.table_id,
+                budget=budget,
+                budget_exceeded=False,
+                customer_accepted_overbudget=False
+            )
+            if not success:
+                st.session_state.proceed_error = "Failed to place order. Please try again."
 
 def render_budget_dialog():
     """
