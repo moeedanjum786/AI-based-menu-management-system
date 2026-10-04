@@ -45,7 +45,14 @@ class QRCodeGenerator:
     def generate_qr_for_table(self, table_id, table_number):
         """Generate QR code for specific table"""
         try:
+            # Build URL with table_id
             table_url = f"{self.base_url}/?table_id={table_id}"
+
+            # Auto-add ngrok browser warning bypass for ngrok tunnels (free tier shows interstitial)
+            if "ngrok" in self.base_url:
+                table_url += "&ngrok-skip-browser-warning=true"
+
+            print(f"  Encoding: {table_url}")
             
             qr = qrcode.QRCode(
                 version=1,
