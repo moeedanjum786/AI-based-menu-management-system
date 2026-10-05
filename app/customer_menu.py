@@ -107,7 +107,8 @@ def initialize_session_state():
         'show_alternatives': False,
         'alternatives': [],
         'preference_submitted': False,
-        'proceed_error': None
+        'proceed_error': None,
+        'show_cart_drawer': False  # Track cart drawer visibility
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -410,26 +411,31 @@ def render_stat_strip():
 
 
 # ============================================================
-# UI: INLINE CART PANEL (replaces sidebar - always visible!)
+# UI: INLINE CART PANEL (Now rendered inside Drawer)
 # ============================================================
 
-def render_cart_panel():
+def render_cart_panel(in_drawer=False, show_actions=True):
     """
-    Renders the cart DIRECTLY on the main page content.
+    Renders the cart. Now typically used inside the drawer.
     """
     cart_count = get_cart_count()
 
     if cart_count == 0:
+        st.info("Your cart is currently empty. Add some delicious items from the menu!")
         return
 
     subtotal = calculate_subtotal(st.session_state.cart)
     totals = calculate_grand_total(subtotal)
     budget = to_float(st.session_state.get('budget', 0) or 0)
 
-    st.markdown("")
-    st.markdown(f"### 🛒 Your Cart ({cart_count} items)")
+    if not in_drawer:
+        st.markdown("")
+        st.markdown(f"### 🛒 Your Cart ({cart_count} items)")
 
-    with st.container(border=True):
+    # Avoid adding additional border if we are inside the drawer
+    container_border = False if in_drawer else True
+    
+    with st.container(border=container_border):
         # ---- Cart items ----
         for item_id, item in list(st.session_state.cart.items()):
             # Use 2-col layout: item info | action buttons stacked
@@ -481,18 +487,131 @@ def render_cart_panel():
             st.error(st.session_state.proceed_error)
             st.session_state.proceed_error = None
 
-        st.write("")
-        col1, col2 = st.columns(2)
-        with col1:
-            if st.button("🗑️ Clear Cart", key="clear_cart_btn", use_container_width=True):
-                clear_cart()
-                st.session_state.show_budget_dialog = False
-                st.session_state.show_alternatives = False
-                st.rerun()
-        with col2:
-            if st.button("✅ Checkout →", key="checkout_btn", type="primary", use_container_width=True):
-                handle_proceed_to_order()
-                st.rerun()
+    if show_actions:
+        with st.container():
+            st.markdown('<span id="sticky-footer"></span>', unsafe_allow_html=True)
+            col1, col2 = st.columns(2)
+            with col1:
+                if st.button("🗑️ Clear Cart", key="clear_cart_btn", use_container_width=True):
+                    clear_cart()
+                    st.session_state.show_budget_dialog = False
+                    st.session_state.show_alternatives = False
+                    st.rerun()
+            with col2:
+                if st.button("✅ Place Order", key="checkout_btn", type="primary", use_container_width=True):
+                    handle_proceed_to_order()
+                    st.rerun()
+
+
+# ============================================================
+# UI: DRAWER COMPONENT
+# ============================================================
+
+def render_drawer():
+    if not st.session_state.get('show_cart_drawer', False):
+        return
+
+    st.markdown("""
+    <style>
+    /* 1. Overlay background - blocks clicks to main page */
+    .drawer-overlay {
+        position: fixed;
+        top: 0; left: 0; width: 100vw; height: 100vh;
+        background: rgba(0,0,0,0.5);
+        z-index: 999998;
+    }
+    
+    /* 2. Target the exact st.container() that holds our drawer using direct child matching */
+    div[data-testid="stVerticalBlock"]:has(> div.element-container span#cart-drawer-target) {
+        position: fixed !important;
+        top: 0 !important;
+        right: 0 !important;
+        width: 35vw !important; /* 35% of Desktop Screen */
+        min-width: 380px !important;
+        max-width: 100vw !important;
+        height: 100vh !important;
+        background: white !important;
+        z-index: 999999 !important;
+        padding: 0 1.5rem !important; /* Internal padding */
+        margin: 0 !important;
+        box-shadow: -5px 0 25px rgba(0,0,0,0.2) !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow-y: auto !important; /* True vertical scrolling! */
+        overflow-x: hidden !important;
+        animation: slideIn 0.3s ease-out forwards !important;
+    }
+    
+    @media (max-width: 992px) {
+        div[data-testid="stVerticalBlock"]:has(> div.element-container span#cart-drawer-target) { width: 50vw !important; }
+    }
+    @media (max-width: 768px) {
+        div[data-testid="stVerticalBlock"]:has(> div.element-container span#cart-drawer-target) { width: 75vw !important; }
+    }
+    @media (max-width: 480px) {
+        div[data-testid="stVerticalBlock"]:has(> div.element-container span#cart-drawer-target) { width: 100vw !important; min-width: 100vw !important; }
+    }
+    
+    @keyframes slideIn {
+        from { transform: translateX(100%); }
+        to { transform: translateX(0); }
+    }
+    
+    /* 3. Sticky Header Container (breaks out of padding using negative margin) */
+    div[data-testid="stVerticalBlock"]:has(> div.element-container span#sticky-header) {
+        position: sticky !important;
+        top: 0 !important;
+        background: white !important;
+        z-index: 100 !important;
+        margin-left: -1.5rem !important;
+        margin-right: -1.5rem !important;
+        padding: 1.5rem 1.5rem 0.5rem 1.5rem !important;
+        border-bottom: 1px solid #E2E8F0 !important;
+        margin-bottom: 1rem !important;
+    }
+    
+    /* 4. Sticky Footer Container (breaks out of padding using negative margin) */
+    div[data-testid="stVerticalBlock"]:has(> div.element-container span#sticky-footer) {
+        position: sticky !important;
+        bottom: 0 !important;
+        background: white !important;
+        z-index: 100 !important;
+        margin-left: -1.5rem !important;
+        margin-right: -1.5rem !important;
+        padding: 1rem 1.5rem 1.5rem 1.5rem !important;
+        border-top: 1px solid #E2E8F0 !important;
+        margin-top: auto !important; /* Pushes footer to bottom if content is small */
+    }
+    </style>
+    <div class="drawer-overlay"></div>
+    """, unsafe_allow_html=True)
+    
+    # Render the container without `border=True` to ensure we don't get trapped by stVerticalBlockBorderWrapper
+    with st.container():
+        st.markdown('<span id="cart-drawer-target"></span>', unsafe_allow_html=True)
+        
+        # Drawer Header (Sticky)
+        with st.container():
+            st.markdown('<span id="sticky-header"></span>', unsafe_allow_html=True)
+            d_col1, d_col2 = st.columns([4, 1])
+            with d_col1:
+                st.markdown(f"<h3 style='margin:0;'>🛒 Your Cart <span style='color:#64748B; font-size:1.1rem;'>({get_cart_count()})</span></h3>", unsafe_allow_html=True)
+            with d_col2:
+                if st.button("✕", key="close_drawer_btn", use_container_width=True, help="Close Cart"):
+                    st.session_state.show_cart_drawer = False
+                    st.rerun()
+                
+        # Drawer Content: route based on state
+        if st.session_state.order_placed:
+            render_order_confirmation()
+        elif st.session_state.show_alternatives:
+            render_cart_panel(in_drawer=True, show_actions=False)
+            render_alternatives()
+        elif st.session_state.show_budget_dialog:
+            render_cart_panel(in_drawer=True, show_actions=False)
+            render_budget_dialog()
+        else:
+            render_cart_panel(in_drawer=True, show_actions=True)
 
 
 def render_budget_progress_bar(budget_status, budget):
@@ -612,7 +731,17 @@ def render_items_grid(items, context):
 
 def render_menu():
     cuisines = get_all_cuisines()
-    render_stat_strip()
+    
+    # Hamburger / Cart toggle button logic
+    col1, col2 = st.columns([5, 1])
+    with col1:
+        render_stat_strip()
+    with col2:
+        st.markdown("<div style='margin-top: 5px;'></div>", unsafe_allow_html=True)
+        cart_badge = f"({get_cart_count()})" if get_cart_count() > 0 else ""
+        if st.button(f"☰ Cart {cart_badge}", key="toggle_drawer_btn", use_container_width=True, type="primary"):
+            st.session_state.show_cart_drawer = not st.session_state.get('show_cart_drawer', False)
+            st.rerun()
 
     tab_labels = ["🍽️ All"] + [
         f"{cuisine_emoji(c['cuisine_name'])} {c['cuisine_name']}" for c in cuisines
@@ -745,39 +874,39 @@ def render_budget_dialog():
 
     st.markdown("<p style='font-weight: 700; font-size: 1.1rem; color: #1E293B; margin-bottom: 0.8rem;'>What would you like to do?</p>", unsafe_allow_html=True)
 
-    col1, col2 = st.columns(2)
-    with col1:
-        with st.container(border=True):
-            st.markdown("""
-            <div style="text-align: center; padding: 0.5rem 0;">
-                <div style="font-size: 1.8rem; margin-bottom: 0.4rem;">💳</div>
-                <div style="font-weight: 700; font-size: 1rem; color: #1E293B; margin-bottom: 0.3rem;">Continue Anyway</div>
-                <div style="color: #64748B; font-size: 0.82rem;">Pay the full amount</div>
-            </div>
-            """, unsafe_allow_html=True)
-            if st.button("✅ Go Over Budget", key="dlg_go_over", use_container_width=True):
-                place_order(st.session_state.table_id, budget, True, True)
-                st.rerun()
-
-    with col2:
-        with st.container(border=True):
-            st.markdown("""
-            <div style="text-align: center; padding: 0.5rem 0;">
-                <div style="font-size: 1.8rem; margin-bottom: 0.4rem;">🔄</div>
-                <div style="font-weight: 700; font-size: 1rem; color: #1E293B; margin-bottom: 0.3rem;">Find Alternatives</div>
-                <div style="color: #64748B; font-size: 0.82rem;">Budget-friendly swaps</div>
-            </div>
-            """, unsafe_allow_html=True)
-            if st.button("🔍 Show Alternatives", key="dlg_find_alt", type="primary", use_container_width=True):
-                alternatives = generate_alternative_suggestions(st.session_state.cart, budget)
-                st.session_state.alternatives = alternatives
-                st.session_state.show_alternatives = True
-                st.rerun()
-
-    st.write("")
-    if st.button("← Back to Cart", key="dlg_back_to_cart", use_container_width=True):
-        st.session_state.show_budget_dialog = False
-        st.rerun()
+    with st.container():
+        st.markdown('<span id="sticky-footer"></span>', unsafe_allow_html=True)
+        col1, col2 = st.columns(2)
+        with col1:
+            with st.container(border=True):
+                st.markdown("""
+                <div style="text-align: center; padding: 0.5rem 0;">
+                    <div style="font-size: 1.8rem; margin-bottom: 0.4rem;">💳</div>
+                    <div style="font-weight: 700; font-size: 1rem; color: #1E293B; margin-bottom: 0.3rem;">Continue Anyway</div>
+                </div>
+                """, unsafe_allow_html=True)
+                if st.button("✅ Go Over Budget", key="dlg_go_over", use_container_width=True):
+                    place_order(st.session_state.table_id, budget, True, True)
+                    st.rerun()
+    
+        with col2:
+            with st.container(border=True):
+                st.markdown("""
+                <div style="text-align: center; padding: 0.5rem 0;">
+                    <div style="font-size: 1.8rem; margin-bottom: 0.4rem;">🔄</div>
+                    <div style="font-weight: 700; font-size: 1rem; color: #1E293B; margin-bottom: 0.3rem;">Find Alternatives</div>
+                </div>
+                """, unsafe_allow_html=True)
+                if st.button("🔍 Show Alternatives", key="dlg_find_alt", type="primary", use_container_width=True):
+                    alternatives = generate_alternative_suggestions(st.session_state.cart, budget)
+                    st.session_state.alternatives = alternatives
+                    st.session_state.show_alternatives = True
+                    st.rerun()
+    
+        st.write("")
+        if st.button("← Back to Cart", key="dlg_back_to_cart", use_container_width=True):
+            st.session_state.show_budget_dialog = False
+            st.rerun()
 
 
 # ============================================================
@@ -859,24 +988,27 @@ def render_alternatives():
             st.rerun()
 
     st.write("")
-    # Bottom action buttons — responsive 2-col layout
-    col1, col2 = st.columns(2)
-    with col1:
-        if st.button("← Edit Cart", key="alt_edit_cart", use_container_width=True):
-            st.session_state.show_alternatives = False
-            st.session_state.show_budget_dialog = False
-            st.rerun()
-    with col2:
-        if st.button("💳 Go Over Budget", key="alt_go_over", use_container_width=True):
-            place_order(st.session_state.table_id, budget, True, True)
-            st.rerun()
-
-    budget_now = check_budget_status(st.session_state.cart, budget)
-    if not budget_now['is_over_budget']:
-        st.write("")
-        if st.button("✅ Confirm Order →", key="alt_confirm", type="primary", use_container_width=True):
-            place_order(st.session_state.table_id, budget, False, False)
-            st.rerun()
+    
+    with st.container():
+        st.markdown('<span id="sticky-footer"></span>', unsafe_allow_html=True)
+        # Bottom action buttons — responsive 2-col layout
+        col1, col2 = st.columns(2)
+        with col1:
+            if st.button("← Edit Cart", key="alt_edit_cart", use_container_width=True):
+                st.session_state.show_alternatives = False
+                st.session_state.show_budget_dialog = False
+                st.rerun()
+        with col2:
+            if st.button("💳 Go Over Budget", key="alt_go_over", use_container_width=True):
+                place_order(st.session_state.table_id, budget, True, True)
+                st.rerun()
+    
+        budget_now = check_budget_status(st.session_state.cart, budget)
+        if not budget_now['is_over_budget']:
+            st.write("")
+            if st.button("✅ Confirm Order →", key="alt_confirm", type="primary", use_container_width=True):
+                place_order(st.session_state.table_id, budget, False, False)
+                st.rerun()
 
 
 # ============================================================
@@ -1001,17 +1133,15 @@ def main():
 
     # ---- Screen routing ----
     if st.session_state.order_placed:
-        render_order_confirmation()
+        render_drawer()
+        render_menu()
         return
 
-    if st.session_state.show_alternatives:
-        render_cart_panel()
-        render_alternatives()
-        return
-
-    if st.session_state.show_budget_dialog:
-        render_cart_panel()
-        render_budget_dialog()
+    if st.session_state.show_alternatives or st.session_state.show_budget_dialog:
+        # If they are in the over-budget flow, make sure the drawer is open
+        st.session_state.show_cart_drawer = True
+        render_drawer()
+        render_menu()
         return
 
     if not st.session_state.preference_submitted:
@@ -1019,11 +1149,7 @@ def main():
         return
 
     # ---- Normal browsing mode ----
-    # Cart panel shown FIRST (right after header) so it's
-    # immediately visible without scrolling, especially
-    # important on mobile after adding an item (page reruns
-    # and scrolls back to top).
-    render_cart_panel()
+    render_drawer()
     render_menu()
 
 
