@@ -46,3 +46,8 @@ AI-Powered Smart Menu & Order Management System for Pakistani Restaurant Chains
 7. **Run application**
    ```bash
    streamlit run app/customer_menu.py
+
+8. **Regenerating QR codes with ngrok URL**
+   ```bash
+   bash start_ngrok.sh
+   python regen_qr.py https://example.ngrok-free.app

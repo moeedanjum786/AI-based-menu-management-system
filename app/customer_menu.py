@@ -6,6 +6,10 @@ Fixed:
     so it's always visible, especially on mobile phones
 """
 
+import sys
+import os
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+
 import streamlit as st
 from database.connection import execute_query_dict
 from utils.budget_manager import (
@@ -33,6 +37,12 @@ st.set_page_config(
 )
 
 load_custom_css()
+
+# Inject ngrok browser-warning bypass header
+st.markdown("""
+<meta http-equiv="ngrok-skip-browser-warning" content="true">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+""", unsafe_allow_html=True)
 
 # ============================================================
 # DATABASE HELPERS
@@ -238,12 +248,19 @@ def render_app_header(table_info):
     st.markdown(f"""
     <div class="app-header">
         <div class="app-header-brand">
-            <span style="font-size:1.8rem;">🍽️</span>
-            <h1>Smart<span style="color:#FF5A5F;">Menu</span></h1>
+            <span style="font-size:1.6rem; flex-shrink:0;">🍽️</span>
+            <div style="
+                color: #FFFFFF;
+                font-family: 'Outfit', sans-serif;
+                font-size: clamp(1.1rem, 4vw, 1.7rem);
+                font-weight: 800;
+                white-space: nowrap;
+                line-height: 1.2;
+            ">Smart<span style="color:#F87171;">Menu</span></div>
         </div>
-        <div style="display:flex; gap:0.6rem; align-items:center;">
-            <span class="app-header-badge">👥 {table_info['seating_capacity']} Seats</span>
-            <span class="table-pill">📍 Table {table_info['table_number']}</span>
+        <div class="app-header-right">
+            <span class="app-header-badge">👥 {table_info['seating_capacity']}</span>
+            <span class="table-pill">📍 {table_info['table_number']}</span>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -264,46 +281,43 @@ def render_preference_form():
     col1, col2 = st.columns(2, gap="large")
 
     with col1:
-        st.markdown('<div class="pref-card">', unsafe_allow_html=True)
-        st.markdown("### 🍴 Cuisine Preference")
-        cuisines = get_all_cuisines()
-        cuisine_options = ['All Cuisines'] + [c['cuisine_name'] for c in cuisines]
-        selected_cuisine = st.selectbox(
-            "What are you craving?",
-            cuisine_options,
-            label_visibility="collapsed"
-        )
-        st.caption("Choose a category or explore everything we offer")
-        st.markdown('</div>', unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("### 🍴 Cuisine Preference")
+            cuisines = get_all_cuisines()
+            cuisine_options = ['All Cuisines'] + [c['cuisine_name'] for c in cuisines]
+            selected_cuisine = st.selectbox(
+                "What are you craving?",
+                cuisine_options,
+                label_visibility="collapsed"
+            )
+            st.caption("Choose a category or explore everything we offer")
 
     with col2:
-        st.markdown('<div class="pref-card">', unsafe_allow_html=True)
-        st.markdown("### 💰 Budget Preference")
-        budget_option = st.radio(
-            "Budget",
-            ["Set a budget", "No budget limit"],
-            label_visibility="collapsed",
-            horizontal=True
-        )
-
-        budget = 0.0
-        if budget_option == "Set a budget":
-            budget = st.slider(
-                "Your budget (PKR)",
-                min_value=200.0,
-                max_value=5000.0,
-                value=1000.0,
-                step=50.0,
-                format="Rs. %.0f"
+        with st.container(border=True):
+            st.markdown("### 💰 Budget Preference")
+            budget_option = st.radio(
+                "Budget",
+                ["Set a budget", "No budget limit"],
+                label_visibility="collapsed",
+                horizontal=True
             )
-            tax_rate = float(os.getenv('TAX_RATE', 16)) / 100
-            service_rate = float(os.getenv('SERVICE_CHARGE', 5)) / 100
-            food_budget = round(budget / (1 + tax_rate + service_rate), 2)
-            st.caption(
-                
-                f"💡 ({int(tax_rate*100)}% tax + {int(service_rate*100)}% service charges included)"
-            )
-        st.markdown('</div>', unsafe_allow_html=True)
+    
+            budget = 0.0
+            if budget_option == "Set a budget":
+                budget = st.slider(
+                    "Your budget (PKR)",
+                    min_value=200.0,
+                    max_value=5000.0,
+                    value=1000.0,
+                    step=50.0,
+                    format="Rs. %.0f"
+                )
+                tax_rate = float(os.getenv('TAX_RATE', 16)) / 100
+                service_rate = float(os.getenv('SERVICE_CHARGE', 5)) / 100
+                food_budget = round(budget / (1 + tax_rate + service_rate), 2)
+                st.caption(
+                    f"💡 ({int(tax_rate*100)}% tax + {int(service_rate*100)}% service charges included)"
+                )
 
     st.write("")
     col1, col2, col3 = st.columns([1.2, 1, 1.2])
@@ -328,27 +342,68 @@ def render_stat_strip():
 
     budget_display = f"Rs. {budget:.0f}" if budget > 0 else "No Limit"
 
+    # Pure inline-styled scrollable strip — works in any theme/dark mode
     st.markdown(f"""
-    <div class="stat-strip">
-        <div class="stat-card">
-            <div class="stat-icon">🛒</div>
-            <div class="stat-value">{cart_count}</div>
-            <div class="stat-label">Items in Cart</div>
+    <div style="
+        display: flex;
+        gap: 0.8rem;
+        margin-bottom: 1.5rem;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 4px;
+    ">
+        <div style="
+            flex: 0 0 auto;
+            min-width: 120px;
+            background: #FFFFFF;
+            border-radius: 18px;
+            padding: 1rem 1.2rem;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.07);
+            border: 1px solid #E2E8F0;
+        ">
+            <div style="font-size: 1.4rem;">🛒</div>
+            <div style="font-size: 1.5rem; font-weight: 800; color: #1E293B; font-family: 'Outfit', sans-serif; margin: 0.2rem 0;">{cart_count}</div>
+            <div style="font-size: 0.72rem; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Items in Cart</div>
         </div>
-        <div class="stat-card">
-            <div class="stat-icon">💵</div>
-            <div class="stat-value">Rs. {totals['grand_total']:.0f}</div>
-            <div class="stat-label">Current Total</div>
+        <div style="
+            flex: 0 0 auto;
+            min-width: 130px;
+            background: #FFFFFF;
+            border-radius: 18px;
+            padding: 1rem 1.2rem;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.07);
+            border: 1px solid #E2E8F0;
+        ">
+            <div style="font-size: 1.4rem;">💵</div>
+            <div style="font-size: 1.3rem; font-weight: 800; color: #1E293B; font-family: 'Outfit', sans-serif; margin: 0.2rem 0; white-space: nowrap;">Rs. {totals['grand_total']:.0f}</div>
+            <div style="font-size: 0.72rem; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Current Total</div>
         </div>
-        <div class="stat-card">
-            <div class="stat-icon">🎯</div>
-            <div class="stat-value">{budget_display}</div>
-            <div class="stat-label">Your Budget</div>
+        <div style="
+            flex: 0 0 auto;
+            min-width: 130px;
+            background: #FFFFFF;
+            border-radius: 18px;
+            padding: 1rem 1.2rem;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.07);
+            border: 1px solid #E2E8F0;
+        ">
+            <div style="font-size: 1.4rem;">🎯</div>
+            <div style="font-size: 1.2rem; font-weight: 800; color: #E53935; font-family: 'Outfit', sans-serif; margin: 0.2rem 0; white-space: nowrap;">{budget_display}</div>
+            <div style="font-size: 0.72rem; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Your Budget</div>
         </div>
-        <div class="stat-card">
-            <div class="stat-icon">🍴</div>
-            <div class="stat-value" style="font-size:1rem;">{st.session_state.selected_cuisine}</div>
-            <div class="stat-label">Category</div>
+        <div style="
+            flex: 0 0 auto;
+            min-width: 120px;
+            background: #FFFFFF;
+            border-radius: 18px;
+            padding: 1rem 1.2rem;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.07);
+            border: 1px solid #E2E8F0;
+        ">
+            <div style="font-size: 1.4rem;">🍴</div>
+            <div style="font-size: 0.9rem; font-weight: 800; color: #1E293B; font-family: 'Outfit', sans-serif; margin: 0.2rem 0;">{st.session_state.selected_cuisine}</div>
+            <div style="font-size: 0.72rem; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Category</div>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -361,15 +416,6 @@ def render_stat_strip():
 def render_cart_panel():
     """
     Renders the cart DIRECTLY on the main page content.
-
-    WHY NOT st.sidebar?
-    Streamlit's sidebar is collapsed by default on mobile
-    screens (<768px width). Since customers access this app
-    by scanning a QR code on their PHONE, a sidebar cart would
-    often go unnoticed. Placing the cart inline guarantees
-    it is always visible immediately after adding an item,
-    right at the top of the page (since Streamlit reruns
-    scroll back to top).
     """
     cart_count = get_cart_count()
 
@@ -380,44 +426,44 @@ def render_cart_panel():
     totals = calculate_grand_total(subtotal)
     budget = to_float(st.session_state.get('budget', 0) or 0)
 
-    st.markdown("---")
+    st.markdown("")
+    st.markdown(f"### 🛒 Your Cart ({cart_count} items)")
 
-    # Sticky-feeling summary bar (always visible, collapsible details)
-    with st.expander(
-        f"🛒 Your Cart — {cart_count} item(s) — Rs. {totals['grand_total']:.2f}  (tap to view/edit)",
-        expanded=True
-    ):
+    with st.container(border=True):
         # ---- Cart items ----
         for item_id, item in list(st.session_state.cart.items()):
-            col1, col2, col3, col4 = st.columns([4, 1, 1, 1])
+            # Use 2-col layout: item info | action buttons stacked
+            col_info, col_actions = st.columns([3, 1])
 
-            with col1:
-                st.markdown(f"**{item['name']}**")
-                st.caption(
-                    f"Rs. {item['price']:.0f} × {item['quantity']} "
-                    f"= Rs. {item['price'] * item['quantity']:.0f}"
+            with col_info:
+                st.markdown(
+                    f"<div style='font-weight:700; font-size:1rem; color:#1E293B;'>{item['name']}</div>"
+                    f"<div style='font-size:0.85rem; color:#64748B; margin-top:2px;'>"
+                    f"Rs. {item['price']:.0f} &times; {item['quantity']} "
+                    f"= <strong>Rs. {item['price'] * item['quantity']:.0f}</strong></div>",
+                    unsafe_allow_html=True
                 )
 
-            with col2:
-                if st.button("➕", key=f"cart_inc_{item_id}"):
-                    add_to_cart(item_id, item['name'], item['price'])
-                    st.rerun()
+            with col_actions:
+                a1, a2, a3 = st.columns(3)
+                with a1:
+                    if st.button("➕", key=f"cart_inc_{item_id}", use_container_width=True):
+                        add_to_cart(item_id, item['name'], item['price'])
+                        st.rerun()
+                with a2:
+                    if st.button("➖", key=f"cart_dec_{item_id}", use_container_width=True):
+                        remove_one_from_cart(item_id)
+                        st.rerun()
+                with a3:
+                    if st.button("🗑️", key=f"cart_del_{item_id}", use_container_width=True):
+                        remove_item_completely(item_id)
+                        st.rerun()
 
-            with col3:
-                if st.button("➖", key=f"cart_dec_{item_id}"):
-                    remove_one_from_cart(item_id)
-                    st.rerun()
-
-            with col4:
-                if st.button("🗑️", key=f"cart_del_{item_id}"):
-                    remove_item_completely(item_id)
-                    st.rerun()
-
-        st.markdown("---")
+            st.markdown("<hr style='margin:0.4rem 0; border:none; border-top:1px dashed #E2E8F0;'>", unsafe_allow_html=True)
 
         # ---- Bill breakdown ----
         st.markdown(f"""
-        <div class="bill-card">
+        <div class="bill-card" style="margin-top: 1rem;">
             <div class="bill-row"><span>Subtotal</span><span>Rs. {totals['subtotal']:.2f}</span></div>
             <div class="bill-row"><span>Tax ({totals['tax_rate_pct']}%)</span><span>Rs. {totals['tax']:.2f}</span></div>
             <div class="bill-row"><span>Service ({totals['service_rate_pct']}%)</span><span>Rs. {totals['service_charge']:.2f}</span></div>
@@ -493,61 +539,54 @@ def render_budget_progress_bar(budget_status, budget):
 
 def render_menu_item_card(item, col, context):
     """
-    Render a single menu item card.
-
-    Args:
-        item (dict): Menu item data
-        col: Streamlit column to render into
-        context (str): Unique string identifying WHERE this card
-                       is being rendered (e.g. "all" or "cuisine_3").
-                       This is required because st.tabs() renders
-                       every tab's content in the same script run,
-                       so the SAME item can appear in both the
-                       "All" tab and its own cuisine tab at once.
-                       Without a context-based key, Streamlit sees
-                       two buttons with the same key and crashes.
+    Render a single menu item card inside a Streamlit container for better integration.
     """
     with col:
-        badges_html = ""
-        if item.get('is_best_seller'):
-            badges_html += '<span class="badge-bestseller">⭐ BEST SELLER</span>'
-        if item.get('is_featured'):
-            badges_html += '<span class="badge-featured">✨ FEATURED</span>'
+        with st.container(border=True):
+            badges_html = ""
+            if item.get('is_best_seller'):
+                badges_html += '<span class="badge-bestseller">⭐ BEST SELLER</span>'
+            if item.get('is_featured'):
+                badges_html += '<span class="badge-featured">✨ FEATURED</span>'
 
-        reviews_html = ""
-        if to_float(item.get('review_count', 0)) > 0:
-            pos = int(to_float(item.get('positive_reviews', 0)))
-            neg = int(to_float(item.get('negative_reviews', 0)))
-            reviews_html = f'<div class="menu-card-reviews">👍 {pos} &nbsp; 👎 {neg}</div>'
+            reviews_html = ""
+            if to_float(item.get('review_count', 0)) > 0:
+                pos = int(to_float(item.get('positive_reviews', 0)))
+                neg = int(to_float(item.get('negative_reviews', 0)))
+                reviews_html = f'<div style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1rem; text-align: right;">👍 {pos} &nbsp; 👎 {neg}</div>'
 
-        emoji = cuisine_emoji(item.get('cuisine_name', ''))
+            emoji = cuisine_emoji(item.get('cuisine_name', ''))
 
-        st.markdown(f"""
-        <div class="menu-card">
-            <div class="menu-card-image">{emoji}</div>
-            <div class="menu-card-body">
-                <div class="menu-card-badges">{badges_html}</div>
-                <div class="menu-card-title">{item['item_name']}</div>
-                <div class="menu-card-desc">{item['description']}</div>
-                <div class="menu-card-footer">
-                    <span class="menu-card-price">Rs. {to_float(item['price']):.0f}</span>
-                    <span class="menu-card-rating">⭐ {to_float(item['current_rating']):.1f}</span>
-                </div>
-                {reviews_html}
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
+            html_content = f"""
+<div style="text-align: center; font-size: 4rem; padding: 1.5rem 0; background: #F8FAFC; border-radius: 12px 12px 0 0; margin: -1rem -1rem 1rem -1rem; border-bottom: 1px solid var(--border-light);">
+    {emoji}
+</div>
+<div style="padding: 0 0.2rem;">
+    <div style="display: flex; gap: 8px; margin-bottom: 0.8rem; flex-wrap: wrap;">{badges_html}</div>
+    <div style="font-size: 1.25rem; font-weight: 700; color: var(--secondary); margin-bottom: 0.4rem; font-family: 'Outfit', sans-serif;">
+        {item['item_name']}
+    </div>
+    <div style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem; min-height: 2.8rem; line-height: 1.5;">
+        {item['description']}
+    </div>
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; padding-top: 1rem; border-top: 1px dashed var(--border-light);">
+        <span style="font-size: 1.35rem; font-weight: 800; color: var(--secondary); font-family: 'Outfit', sans-serif;">Rs. {to_float(item['price']):.0f}</span>
+        <span style="font-size: 0.9rem; color: #F59E0B; font-weight: 700; background: #FFFBEB; padding: 6px 12px; border-radius: 14px;">⭐ {to_float(item['current_rating']):.1f}</span>
+    </div>
+    {reviews_html}
+</div>
+"""
+            st.markdown(html_content, unsafe_allow_html=True)
 
-        in_cart_qty = st.session_state.cart.get(item['item_id'], {}).get('quantity', 0)
-        label = f"✓ In Cart ({in_cart_qty}) — Add More" if in_cart_qty else "➕ Add to Cart"
+            in_cart_qty = st.session_state.cart.get(item['item_id'], {}).get('quantity', 0)
+            label = f"✓ In Cart ({in_cart_qty}) — Add More" if in_cart_qty else "➕ Add to Cart"
 
-        # ── UNIQUE KEY: includes context + item_id ──
-        unique_key = f"add_{context}_{item['item_id']}"
+            unique_key = f"add_{context}_{item['item_id']}"
 
-        if st.button(label, key=unique_key, use_container_width=True):
-            add_to_cart(item['item_id'], item['item_name'], item['price'])
-            st.toast(f"Added {item['item_name']}!", icon="🛒")
-            st.rerun()
+            if st.button(label, key=unique_key, use_container_width=True, type="primary" if in_cart_qty else "secondary"):
+                add_to_cart(item['item_id'], item['item_name'], item['price'])
+                st.toast(f"Added {item['item_name']}!", icon="🛒")
+                st.rerun()
 
 
 def render_items_grid(items, context):
@@ -620,61 +659,123 @@ def render_budget_dialog():
     budget = to_float(st.session_state.get('budget', 0))
     budget_status = check_budget_status(st.session_state.cart, budget)
 
+    # Alert banner
     st.markdown(f"""
-    <div class="status-banner status-over" style="font-size:1.1rem; justify-content:center; padding:1.2rem;">
-        🚨 You're Rs. {budget_status['over_by']:.2f} over your Rs. {budget:.0f} budget
+    <div style="
+        background: #FEF2F2;
+        border: 1.5px solid #FCA5A5;
+        border-radius: 16px;
+        padding: 1.1rem 1.4rem;
+        margin-bottom: 1.4rem;
+        font-weight: 700;
+        font-size: 1rem;
+        color: #991B1B;
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+    ">
+        🚨 You're <strong>Rs. {budget_status['over_by']:.2f}</strong> over your Rs. {budget:.0f} budget
     </div>
     """, unsafe_allow_html=True)
 
-    col1, col2, col3 = st.columns(3)
-    with col1:
-        st.markdown(f"""
-        <div class="info-tile"><div class="tile-icon">🎯</div>
-        <strong>Rs. {budget:.0f}</strong><div style="color:#888; font-size:0.8rem;">Your Budget</div></div>
-        """, unsafe_allow_html=True)
-    with col2:
-        st.markdown(f"""
-        <div class="info-tile"><div class="tile-icon">💳</div>
-        <strong>Rs. {budget_status['grand_total']:.2f}</strong><div style="color:#888; font-size:0.8rem;">Order Total</div></div>
-        """, unsafe_allow_html=True)
-    with col3:
-        st.markdown(f"""
-        <div class="info-tile"><div class="tile-icon">⚠️</div>
-        <strong style="color:#EF4444;">Rs. {budget_status['over_by']:.2f}</strong><div style="color:#888; font-size:0.8rem;">Over By</div></div>
-        """, unsafe_allow_html=True)
+    # Budget tiles — horizontally scrollable, no columns, fully mobile-safe
+    st.markdown(f"""
+    <div style="
+        display: flex;
+        gap: 0.8rem;
+        margin-bottom: 1.5rem;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 4px;
+    ">
+        <div style="
+            flex: 1;
+            min-width: 110px;
+            background: #F0FDF4;
+            border-radius: 20px;
+            padding: 1.3rem 1rem;
+            text-align: center;
+            border: 1.5px solid #86EFAC;
+        ">
+            <div style="font-size: 2rem; margin-bottom: 0.5rem;">🎯</div>
+            <div style="font-size: clamp(1rem, 4vw, 1.4rem); font-weight: 800; color: #166534; font-family: 'Outfit', sans-serif; white-space: nowrap;">
+                Rs. {budget:.0f}
+            </div>
+            <div style="font-size: 0.78rem; color: #166534; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; margin-top: 0.3rem;">
+                Your Budget
+            </div>
+        </div>
+        <div style="
+            flex: 1;
+            min-width: 110px;
+            background: #FFF9F0;
+            border-radius: 20px;
+            padding: 1.3rem 1rem;
+            text-align: center;
+            border: 1.5px solid #FCD34D;
+        ">
+            <div style="font-size: 2rem; margin-bottom: 0.5rem;">💳</div>
+            <div style="font-size: clamp(1rem, 4vw, 1.4rem); font-weight: 800; color: #92400E; font-family: 'Outfit', sans-serif; white-space: nowrap;">
+                Rs. {budget_status['grand_total']:.0f}
+            </div>
+            <div style="font-size: 0.78rem; color: #92400E; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; margin-top: 0.3rem;">
+                Order Total
+            </div>
+        </div>
+        <div style="
+            flex: 1;
+            min-width: 110px;
+            background: #FEF2F2;
+            border-radius: 20px;
+            padding: 1.3rem 1rem;
+            text-align: center;
+            border: 1.5px solid #FCA5A5;
+        ">
+            <div style="font-size: 2rem; margin-bottom: 0.5rem;">⚠️</div>
+            <div style="font-size: clamp(1rem, 4vw, 1.4rem); font-weight: 800; color: #991B1B; font-family: 'Outfit', sans-serif; white-space: nowrap;">
+                Rs. {budget_status['over_by']:.0f}
+            </div>
+            <div style="font-size: 0.78rem; color: #991B1B; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; margin-top: 0.3rem;">
+                Over By
+            </div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
-    st.write("")
-    st.markdown("### What would you like to do?")
+    st.markdown("<p style='font-weight: 700; font-size: 1.1rem; color: #1E293B; margin-bottom: 0.8rem;'>What would you like to do?</p>", unsafe_allow_html=True)
 
     col1, col2 = st.columns(2)
     with col1:
-        st.markdown("""
-        <div class="pref-card" style="border-color:#EF4444; text-align:center;">
-            <h3 style="justify-content:center;">💳 Continue Anyway</h3>
-            <p style="color:#888; font-size:0.85rem;">Keep your order and pay the full amount</p>
-        </div>
-        """, unsafe_allow_html=True)
-        st.write("")
-        if st.button("✅ Yes, Go Over Budget", key="dlg_go_over", use_container_width=True):
-            place_order(st.session_state.table_id, budget, True, True)
-            st.rerun()
+        with st.container(border=True):
+            st.markdown("""
+            <div style="text-align: center; padding: 0.5rem 0;">
+                <div style="font-size: 1.8rem; margin-bottom: 0.4rem;">💳</div>
+                <div style="font-weight: 700; font-size: 1rem; color: #1E293B; margin-bottom: 0.3rem;">Continue Anyway</div>
+                <div style="color: #64748B; font-size: 0.82rem;">Pay the full amount</div>
+            </div>
+            """, unsafe_allow_html=True)
+            if st.button("✅ Go Over Budget", key="dlg_go_over", use_container_width=True):
+                place_order(st.session_state.table_id, budget, True, True)
+                st.rerun()
 
     with col2:
-        st.markdown("""
-        <div class="pref-card" style="border-color:#10B981; text-align:center;">
-            <h3 style="justify-content:center;">🔄 Find Alternatives</h3>
-            <p style="color:#888; font-size:0.85rem;">See budget-friendly swaps</p>
-        </div>
-        """, unsafe_allow_html=True)
-        st.write("")
-        if st.button("🔍 Show Alternatives", key="dlg_find_alt", type="primary", use_container_width=True):
-            alternatives = generate_alternative_suggestions(st.session_state.cart, budget)
-            st.session_state.alternatives = alternatives
-            st.session_state.show_alternatives = True
-            st.rerun()
+        with st.container(border=True):
+            st.markdown("""
+            <div style="text-align: center; padding: 0.5rem 0;">
+                <div style="font-size: 1.8rem; margin-bottom: 0.4rem;">🔄</div>
+                <div style="font-weight: 700; font-size: 1rem; color: #1E293B; margin-bottom: 0.3rem;">Find Alternatives</div>
+                <div style="color: #64748B; font-size: 0.82rem;">Budget-friendly swaps</div>
+            </div>
+            """, unsafe_allow_html=True)
+            if st.button("🔍 Show Alternatives", key="dlg_find_alt", type="primary", use_container_width=True):
+                alternatives = generate_alternative_suggestions(st.session_state.cart, budget)
+                st.session_state.alternatives = alternatives
+                st.session_state.show_alternatives = True
+                st.rerun()
 
     st.write("")
-    if st.button("🛒 Back to Edit Cart", key="dlg_back_to_cart", use_container_width=True):
+    if st.button("← Back to Cart", key="dlg_back_to_cart", use_container_width=True):
         st.session_state.show_budget_dialog = False
         st.rerun()
 
@@ -687,8 +788,16 @@ def render_alternatives():
     budget = to_float(st.session_state.get('budget', 0))
     alternatives = st.session_state.get('alternatives', [])
 
-    st.markdown("## 🔄 Smart Alternatives")
-    st.caption("Swap expensive items for similar, budget-friendly options")
+    st.markdown("""
+    <div style="margin-bottom: 0.5rem;">
+        <div style="font-size: 1.6rem; font-weight: 800; color: #1E293B; font-family: 'Outfit', sans-serif; margin-bottom: 0.2rem;">
+            🔄 Smart Alternatives
+        </div>
+        <div style="font-size: 0.9rem; color: #64748B;">
+            Swap expensive items for similar, budget-friendly options
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
     if not alternatives:
         render_empty_state("No suitable alternatives found within your budget")
@@ -698,32 +807,47 @@ def render_alternatives():
                 place_order(st.session_state.table_id, budget, True, True)
                 st.rerun()
         with col2:
-            if st.button("🛒 Edit Cart", key="noalt_edit_cart", use_container_width=True):
+            if st.button("← Edit Cart", key="noalt_edit_cart", use_container_width=True):
                 st.session_state.show_alternatives = False
                 st.session_state.show_budget_dialog = False
                 st.rerun()
         return
 
     for idx, s in enumerate(alternatives):
-        card_class = "alt-card" if s['fits_budget'] else "alt-card-partial"
-        fits_label = "✅ Fits your budget!" if s['fits_budget'] else f"New total: Rs. {s['new_grand_total']:.2f}"
+        fits = s['fits_budget']
+        border_color = "#86EFAC" if fits else "#FCD34D"
+        bg_color = "#F0FDF4" if fits else "#FFFBEB"
+        badge_bg = "#DCFCE7" if fits else "#FEF9C3"
+        badge_color = "#166534" if fits else "#713F12"
+        badge_text = "✅ Fits your budget!" if fits else f"Total: Rs. {s['new_grand_total']:.0f}"
 
-        st.markdown(f"""
-        <div class="{card_class}">
-            <p class="alt-replace-label">Replace <strong>{s['replace_item_name']}</strong> (Rs. {s['replace_item_price']:.0f})</p>
-            <div class="alt-name">{s['alternative_name']}</div>
-            <p style="color:#666; font-size:0.85rem; margin:0;">{s['alternative_desc']}</p>
-            <p style="margin:0.5rem 0;">
-                <span class="menu-card-price">Rs. {s['alternative_price']:.0f}</span>
-                &nbsp; ⭐ {s['alternative_rating']:.1f} &nbsp; | &nbsp; {s['alternative_cuisine']}
-            </p>
-            <p style="margin:0; font-weight:600; font-size:0.85rem;">
-                💰 Save Rs. {s['total_savings']:.2f} &nbsp;|&nbsp; {fits_label}
-            </p>
-        </div>
-        """, unsafe_allow_html=True)
+        card_html = (
+            f'<div style="background:{bg_color}; border:1.5px solid {border_color}; border-radius:20px; padding:1.3rem 1.3rem 1rem; margin-bottom:0.4rem;">'
+            f'<div style="font-size:0.82rem; color:#64748B; margin-bottom:0.6rem; font-weight:500;">'
+            f'Replace &nbsp;<strong style="color:#1E293B;">{s["replace_item_name"]}</strong>&nbsp;'
+            f'<span style="background:#FEE2E2; color:#991B1B; padding:2px 8px; border-radius:20px; font-size:0.78rem; font-weight:600;">Rs. {s["replace_item_price"]:.0f}</span>'
+            f'</div>'
+            f'<div style="font-size:1.15rem; font-weight:800; color:#1E293B; font-family:Outfit,sans-serif; margin-bottom:0.3rem;">'
+            f'{s["alternative_name"]}'
+            f'</div>'
+            f'<div style="font-size:0.85rem; color:#64748B; margin-bottom:0.8rem; line-height:1.5;">'
+            f'{s["alternative_desc"]}'
+            f'</div>'
+            f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">'
+            f'<div style="display:flex; align-items:center; gap:0.8rem;">'
+            f'<span style="font-size:1.2rem; font-weight:800; color:#E53935; font-family:Outfit,sans-serif;">Rs. {s["alternative_price"]:.0f}</span>'
+            f'<span style="background:#FFFBEB; color:#92400E; padding:4px 10px; border-radius:12px; font-size:0.82rem; font-weight:700;">⭐ {s["alternative_rating"]:.1f}</span>'
+            f'<span style="font-size:0.82rem; color:#64748B;">{s["alternative_cuisine"]}</span>'
+            f'</div>'
+            f'<div style="background:{badge_bg}; color:{badge_color}; padding:4px 12px; border-radius:20px; font-size:0.8rem; font-weight:700;">'
+            f'💰 Save Rs. {s["total_savings"]:.0f} | {badge_text}'
+            f'</div>'
+            f'</div>'
+            f'</div>'
+        )
+        st.markdown(card_html, unsafe_allow_html=True)
 
-        if st.button(f"✅ Apply This Swap", key=f"apply_alt_{idx}", use_container_width=True):
+        if st.button(f"✅ Apply This Swap", key=f"apply_alt_{idx}", type="primary", use_container_width=True):
             new_cart = apply_alternative(
                 st.session_state.cart, s['replace_item_id'],
                 s['alternative_id'], s['alternative_name'], s['alternative_price']
@@ -735,22 +859,24 @@ def render_alternatives():
             st.rerun()
 
     st.write("")
-    col1, col2, col3 = st.columns(3)
+    # Bottom action buttons — responsive 2-col layout
+    col1, col2 = st.columns(2)
     with col1:
-        if st.button("💳 Go Over Budget Anyway", key="alt_go_over", use_container_width=True):
-            place_order(st.session_state.table_id, budget, True, True)
-            st.rerun()
-    with col2:
-        if st.button("🛒 Edit Cart", key="alt_edit_cart", use_container_width=True):
+        if st.button("← Edit Cart", key="alt_edit_cart", use_container_width=True):
             st.session_state.show_alternatives = False
             st.session_state.show_budget_dialog = False
             st.rerun()
-    with col3:
-        budget_now = check_budget_status(st.session_state.cart, budget)
-        if not budget_now['is_over_budget']:
-            if st.button("✅ Confirm Order", key="alt_confirm", type="primary", use_container_width=True):
-                place_order(st.session_state.table_id, budget, False, False)
-                st.rerun()
+    with col2:
+        if st.button("💳 Go Over Budget", key="alt_go_over", use_container_width=True):
+            place_order(st.session_state.table_id, budget, True, True)
+            st.rerun()
+
+    budget_now = check_budget_status(st.session_state.cart, budget)
+    if not budget_now['is_over_budget']:
+        st.write("")
+        if st.button("✅ Confirm Order →", key="alt_confirm", type="primary", use_container_width=True):
+            place_order(st.session_state.table_id, budget, False, False)
+            st.rerun()
 
 
 # ============================================================
@@ -759,32 +885,59 @@ def render_alternatives():
 
 def render_order_confirmation():
     st.markdown(f"""
-    <div class="confirm-wrap">
-        <div class="confirm-icon">🎉</div>
-        <h1>Order Placed Successfully!</h1>
-        <p style="color:#666;">Your delicious meal is on its way to the kitchen</p>
-        <div class="confirm-order-id">Order #{st.session_state.last_order_id}</div>
+    <div style="text-align: center; padding: 2rem 1rem;">
+        <div style="font-size: 5rem; margin-bottom: 0.8rem;">🎉</div>
+        <h1 style="font-size: clamp(1.5rem, 5vw, 2.2rem); color: #1E293B; margin-bottom: 0.5rem;">Order Placed!</h1>
+        <p style="color: #64748B; font-size: clamp(0.9rem, 3vw, 1.05rem); margin-bottom: 1.2rem;">Your meal is on its way to the kitchen 🍳</p>
+        <div style="
+            display: inline-block;
+            background: #FFF9F0;
+            color: #1E293B;
+            padding: 0.7rem 1.8rem;
+            border-radius: 30px;
+            font-weight: 700;
+            font-size: 1.1rem;
+            border: 1.5px solid #E2E8F0;
+            margin-bottom: 2rem;
+        ">Order #{st.session_state.last_order_id}</div>
     </div>
     """, unsafe_allow_html=True)
 
-    col1, col2, col3 = st.columns(3)
-    with col1:
-        st.markdown('<div class="info-tile"><div class="tile-icon">🧑‍🍳</div><strong>Preparing</strong></div>', unsafe_allow_html=True)
-    with col2:
-        st.markdown('<div class="info-tile"><div class="tile-icon">⏱️</div><strong>~20-30 min</strong></div>', unsafe_allow_html=True)
-    with col3:
-        st.markdown('<div class="info-tile"><div class="tile-icon">📝</div><strong>Feedback Later</strong></div>', unsafe_allow_html=True)
+    # Status tiles — stacked in a scrollable row for mobile
+    st.markdown("""
+    <div style="
+        display: flex;
+        gap: 1rem;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 4px;
+        margin-bottom: 1.5rem;
+    ">
+        <div style="flex: 1; min-width: 100px; background: #ECFDF5; border-radius: 20px; padding: 1.3rem 1rem; text-align: center; border: 1.5px solid #6EE7B7;">
+            <div style="font-size: 2rem; margin-bottom: 0.5rem;">👨‍🍳</div>
+            <div style="font-weight: 700; color: #065F46; font-size: 0.95rem;">Preparing</div>
+        </div>
+        <div style="flex: 1; min-width: 100px; background: #FFF9F0; border-radius: 20px; padding: 1.3rem 1rem; text-align: center; border: 1.5px solid #FCD34D;">
+            <div style="font-size: 2rem; margin-bottom: 0.5rem;">⏱️</div>
+            <div style="font-weight: 700; color: #92400E; font-size: 0.95rem;">~20-30 min</div>
+        </div>
+        <div style="flex: 1; min-width: 100px; background: #F0F9FF; border-radius: 20px; padding: 1.3rem 1rem; text-align: center; border: 1.5px solid #7DD3FC;">
+            <div style="font-size: 2rem; margin-bottom: 0.5rem;">📝</div>
+            <div style="font-weight: 700; color: #0C4A6E; font-size: 0.95rem;">Sit Back!</div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
-    st.write("")
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("🍽️ Order More Items", key="confirm_order_more", use_container_width=True):
+        if st.button("🍽️ Order More", key="confirm_order_more", use_container_width=True):
             st.session_state.order_placed = False
             st.session_state.preference_submitted = False
             st.session_state.budget_set = False
             st.rerun()
     with col2:
-        st.button("⏳ Waiting for Order", key="confirm_waiting", disabled=True, use_container_width=True)
+        st.button("⏳ Waiting...", key="confirm_waiting", disabled=True, use_container_width=True)
 
 
 # ============================================================
@@ -799,12 +952,42 @@ def main():
 
     if not table_id:
         st.markdown("""
-        <div class="pref-hero">
-            <h1>🍽️ Smart Menu System</h1>
-            <p>Please scan the QR code on your table to get started</p>
+        <div class="pref-hero" style="padding-top: 4rem; padding-bottom: 3rem;">
+            <div style="font-size: 4rem; margin-bottom: 1rem;">🍽️</div>
+            <h1 style="font-size: 3rem; margin-bottom: 1rem;">Welcome to Smart<span style="color:var(--primary);">Menu</span></h1>
+            <p style="font-size: 1.2rem; color: var(--text-muted); margin-bottom: 2rem;">Please select a table to begin your dining experience</p>
         </div>
         """, unsafe_allow_html=True)
-        st.info("**Testing?** Add `?table_id=1` to the URL")
+        
+        tables = execute_query_dict("SELECT * FROM tables WHERE is_active = TRUE ORDER BY table_number")
+        
+        if tables:
+            st.markdown('<div style="max-width: 900px; margin: 0 auto; text-align: center; margin-bottom: 2rem;"><h3 style="color: var(--secondary); font-family: \'Outfit\', sans-serif;">Active Tables</h3></div>', unsafe_allow_html=True)
+            
+            # Use Streamlit columns for displaying tables
+            cols_per_row = 3
+            for i in range(0, len(tables), cols_per_row):
+                cols = st.columns(cols_per_row, gap="large")
+                for j in range(cols_per_row):
+                    idx = i + j
+                    if idx < len(tables):
+                        table = tables[idx]
+                        with cols[j]:
+                            with st.container(border=True):
+                                st.markdown(f"""
+                                <div style="text-align: center; padding: 1.5rem 0.5rem;">
+                                    <div style="font-size: 2.5rem; margin-bottom: 1rem;">📍</div>
+                                    <h2 style="margin: 0 0 0.5rem 0; color: var(--secondary); font-family: 'Outfit', sans-serif;">Table {table['table_number']}</h2>
+                                    <p style="margin: 0 0 1.5rem 0; color: var(--text-muted); font-size: 0.95rem;">{table['seating_capacity']} Seats Available</p>
+                                    <a href="/?table_id={table['table_id']}" target="_self" style="text-decoration: none; display: block; background: var(--primary); color: white; padding: 0.8rem; border-radius: 20px; font-weight: 600; font-family: 'Inter', sans-serif; box-shadow: 0 4px 10px rgba(229, 57, 53, 0.3);">
+                                        Select Table
+                                    </a>
+                                </div>
+                                """, unsafe_allow_html=True)
+                st.write("") # spacing between rows
+        else:
+            st.info("No active tables found. Please check database.")
+            st.info("**Testing?** Add `?table_id=1` to the URL")
         return
 
     st.session_state.table_id = int(table_id)
