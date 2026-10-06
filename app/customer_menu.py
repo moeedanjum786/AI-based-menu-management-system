@@ -69,10 +69,13 @@ st.set_page_config(
 
 load_custom_css()
 
-# Inject ngrok browser-warning bypass header
+# Inject critical meta tags — including color-scheme which tells Android Chrome
+# and iOS Safari to treat this page as light-only BEFORE any CSS loads.
 st.markdown("""
 <meta http-equiv="ngrok-skip-browser-warning" content="true">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
 """, unsafe_allow_html=True)
 
 # ============================================================
@@ -338,7 +341,7 @@ def render_preference_form():
                     step=50.0,
                     format="Rs. %.0f"
                 )
-                tax_rate = float(os.getenv('TAX_RATE', 16)) / 100
+                tax_rate = float(os.getenv('TAX_RATE', 18)) / 100
                 service_rate = float(os.getenv('SERVICE_CHARGE', 5)) / 100
                 food_budget = round(budget / (1 + tax_rate + service_rate), 2)
                 st.caption(
@@ -763,14 +766,13 @@ def render_items_grid(items, context):
 def render_menu():
     cuisines = get_all_cuisines()
     
-    # Hamburger / Cart toggle button logic
-    col1, col2 = st.columns([5, 1])
-    with col1:
-        render_stat_strip()
-    with col2:
-        st.markdown("<div style='margin-top: 5px;'></div>", unsafe_allow_html=True)
+    # Stats and Floating Cart Button
+    render_stat_strip()
+    
+    with st.container():
+        st.markdown('<span id="floating-cart-target"></span>', unsafe_allow_html=True)
         cart_badge = f"({get_cart_count()})" if get_cart_count() > 0 else ""
-        if st.button(f"Cart {cart_badge}", key="toggle_drawer_btn", use_container_width=True, type="primary", icon=":material/shopping_cart:"):
+        if st.button(f"Cart {cart_badge}", key="toggle_drawer_btn", type="primary", icon=":material/shopping_cart:"):
             st.session_state.show_cart_drawer = not st.session_state.get('show_cart_drawer', False)
             st.rerun()
 
@@ -908,7 +910,7 @@ def render_budget_dialog():
         col1, col2 = st.columns(2)
         with col1:
             with st.container(border=True):
-                st.markdown("""
+                st.markdown(f"""
                 <div style="text-align: center; padding: 0.5rem 0;">
                     <div style="margin-bottom: 0.4rem;">{icon('wallet', 26)}</div>
                     <div style="font-weight: 700; font-size: 1rem; color: var(--text-main); margin-bottom: 0.3rem;">Continue Anyway</div>
@@ -920,7 +922,7 @@ def render_budget_dialog():
     
         with col2:
             with st.container(border=True):
-                st.markdown("""
+                st.markdown(f"""
                 <div style="text-align: center; padding: 0.5rem 0;">
                     <div style="margin-bottom: 0.4rem;">{icon('sparkles', 26)}</div>
                     <div style="font-weight: 700; font-size: 1rem; color: var(--text-main); margin-bottom: 0.3rem;">Find Alternatives</div>
@@ -946,7 +948,7 @@ def render_alternatives():
     budget = to_float(st.session_state.get('budget', 0))
     alternatives = st.session_state.get('alternatives', [])
 
-    st.markdown("""
+    st.markdown(f"""
     <div style="margin-bottom: 0.5rem;">
         <div style="font-size: 1.6rem; font-weight: 800; color: var(--text-main); font-family: 'Outfit', sans-serif; margin-bottom: 0.2rem;">
             {icon('sparkles', 24)} Smart Alternatives
@@ -1065,7 +1067,7 @@ def render_order_confirmation():
     """, unsafe_allow_html=True)
 
     # Status tiles — stacked in a scrollable row for mobile
-    st.markdown("""
+    st.markdown(f"""
     <div style="
         display: flex;
         gap: 1rem;

@@ -58,14 +58,29 @@ def load_custom_css():
     @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0,0&display=swap');
 
     /* ============================================================
-       FORCE LIGHT MODE — prevent OS dark mode from overriding
+       FORCE LIGHT MODE — tell browser/renderer this page is
+       light-only so Android Chrome & iOS Safari never apply
+       their automatic dark-mode colour transformation.
     ============================================================ */
     :root {
         color-scheme: light only !important;
+        forced-color-adjust: none !important;
     }
 
     html {
-        color-scheme: light !important;
+        color-scheme: light only !important;
+        forced-color-adjust: none !important;
+        -webkit-text-size-adjust: 100%;
+    }
+
+    /* Chrome on Android can apply a forced dark-mode filter on <body>.
+       This -webkit-filter: none + forced-color-adjust block prevents it. */
+    body {
+        -webkit-filter: none !important;
+        filter: none !important;
+        color-scheme: light only !important;
+        forced-color-adjust: none !important;
+        background-color: #FBF8EF !important;
     }
 
     /* ============================================================
@@ -143,7 +158,10 @@ def load_custom_css():
     /* Force input/select elements to white */
     input, select, textarea,
     [data-baseweb="select"] div,
-    [data-baseweb="input"] div {
+    [data-baseweb="input"] div,
+    [data-baseweb="base-input"],
+    [data-baseweb="input"],
+    [data-baseweb="textarea"] {
         background-color: #FFFFFF !important;
         color: var(--text-main) !important;
     }
@@ -151,6 +169,50 @@ def load_custom_css():
     /* Force tab backgrounds */
     div[data-baseweb="tab-panel"] {
         background-color: transparent !important;
+    }
+
+    /* Force radio, checkbox, slider track */
+    [data-testid="stRadio"] label,
+    [data-testid="stCheckbox"] label {
+        color: var(--text-main) !important;
+    }
+
+    /* Force caption / small text */
+    [data-testid="stCaptionContainer"] p,
+    small, .stCaption {
+        color: var(--text-muted) !important;
+    }
+
+    /* Force slider track and thumb */
+    [data-testid="stSlider"] [data-baseweb="slider"] [role="slider"] {
+        background-color: var(--primary) !important;
+    }
+    [data-testid="stSlider"] [data-baseweb="slider"] div[class] {
+        background-color: #E7E0CF !important;
+    }
+
+    /* Alerts / info / warning / success / error banners */
+    [data-testid="stAlert"],
+    [data-testid="stInfo"],
+    [data-testid="stWarning"],
+    [data-testid="stSuccess"],
+    [data-testid="stError"],
+    .stAlert {
+        background-color: #FFFFFF !important;
+        color: var(--text-main) !important;
+    }
+
+    /* Toast notifications */
+    [data-testid="stToast"] {
+        background-color: #FFFFFF !important;
+        color: var(--text-main) !important;
+    }
+
+    /* Expanders */
+    [data-testid="stExpander"],
+    [data-testid="stExpanderDetails"] {
+        background-color: #FFFFFF !important;
+        color: var(--text-main) !important;
     }
 
     /* ============================================================
@@ -772,30 +834,123 @@ def load_custom_css():
 
 
     /* ============================================================
-       DARK-MODE HARD OVERRIDE — forces everything to light
+       FLOATING CART BUTTON
+    ============================================================ */
+    div[data-testid="stVerticalBlock"]:has(> div.element-container span#floating-cart-target) {
+        position: fixed !important;
+        right: 1.5rem !important;
+        bottom: 2.5rem !important;
+        z-index: 999990 !important;
+        width: auto !important;
+        padding: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        border: none !important;
+    }
+    
+    div[data-testid="stVerticalBlock"]:has(> div.element-container span#floating-cart-target) .stButton > button {
+        border-radius: 999px !important;
+        padding: 0.9rem 1.6rem !important;
+        box-shadow: 0 8px 32px rgba(11, 74, 59, 0.5) !important;
+        background: var(--primary) !important;
+        color: #FFFFFF !important;
+        font-weight: 700 !important;
+        font-size: 1.1rem !important;
+        border: 2px solid #FFFFFF !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 0.5rem !important;
+        transition: all 0.3s ease !important;
+    }
+    
+    div[data-testid="stVerticalBlock"]:has(> div.element-container span#floating-cart-target) .stButton > button:hover {
+        transform: scale(1.05) translateY(-3px) !important;
+        box-shadow: 0 12px 40px rgba(11, 74, 59, 0.6) !important;
+    }
+    
+    /* Small mobile tweaks for floating cart */
+    @media screen and (max-width: 480px) {
+        div[data-testid="stVerticalBlock"]:has(> div.element-container span#floating-cart-target) {
+            right: 1rem !important;
+            bottom: 2rem !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(> div.element-container span#floating-cart-target) .stButton > button {
+            padding: 0.8rem 1.2rem !important;
+            font-size: 1rem !important;
+        }
+    }
+
+
+    /* ============================================================
+       DARK-MODE HARD OVERRIDE — forces ENTIRE UI to light,
+       covering Android Chrome Force-Dark and all baseweb widgets.
     ============================================================ */
     @media (prefers-color-scheme: dark) {
-        html, body,
+
+        /* ---- Root / body ---- */
+        html, body {
+            color-scheme: light only !important;
+            background-color: #FBF8EF !important;
+            background: linear-gradient(180deg, #FBF8EF 0%, #F4EFDF 100%) !important;
+            color: #173A32 !important;
+            -webkit-filter: none !important;
+            filter: none !important;
+        }
+
+        /* ---- Streamlit app shell ---- */
         .stApp,
         [data-testid="stAppViewContainer"],
         [data-testid="stMain"],
-        [data-testid="stHeader"] {
+        [data-testid="stHeader"],
+        [data-testid="stSidebar"],
+        [data-testid="stBottomBlockContainer"],
+        [data-testid="stDecoration"],
+        .block-container {
             background-color: #FBF8EF !important;
             background: linear-gradient(180deg, #FBF8EF 0%, #F4EFDF 100%) !important;
             color: #173A32 !important;
         }
 
-        [data-testid="stVerticalBlock"] > [data-testid="stVerticalBlockBorderWrapper"] > div {
-            background-color: #FFFFFF !important;
+        /* ---- Streamlit containers / blocks ---- */
+        [data-testid="stVerticalBlock"],
+        [data-testid="stHorizontalBlock"] {
+            background-color: transparent !important;
         }
 
+        [data-testid="stVerticalBlock"] > [data-testid="stVerticalBlockBorderWrapper"] > div,
+        [data-testid="stVerticalBlockBorderWrapper"] {
+            background-color: #FFFFFF !important;
+            border-color: #E7E0CF !important;
+        }
+
+        /* ---- All inputs / selects ---- */
+        [data-baseweb="select"],
         [data-baseweb="select"] div,
+        [data-baseweb="select"] li,
+        [data-baseweb="select"] ul,
+        [data-baseweb="input"],
         [data-baseweb="input"] div,
-        input, select, textarea {
+        [data-baseweb="base-input"],
+        [data-baseweb="textarea"],
+        input, select, textarea,
+        [role="listbox"],
+        [role="option"] {
+            background-color: #FFFFFF !important;
+            color: #173A32 !important;
+            border-color: #E7E0CF !important;
+        }
+
+        /* ---- Dropdowns / popovers ---- */
+        [data-baseweb="popover"],
+        [data-baseweb="menu"],
+        ul[data-baseweb="menu"],
+        [data-baseweb="menu"] li {
             background-color: #FFFFFF !important;
             color: #173A32 !important;
         }
 
+        /* ---- Tabs ---- */
         button[data-baseweb="tab"] {
             background: #FFFFFF !important;
             color: #173A32 !important;
@@ -807,14 +962,118 @@ def load_custom_css():
             border-color: #0B4A3B !important;
         }
 
-        /* Secondary/default buttons: white bg, dark text */
+        div[data-baseweb="tab-list"],
+        div[data-baseweb="tab-panel"] {
+            background-color: transparent !important;
+        }
+
+        /* ---- Radio buttons ---- */
+        [data-testid="stRadio"] label,
+        [data-testid="stRadio"] div,
+        [data-testid="stRadio"] span,
+        [data-testid="stRadio"] p {
+            color: #173A32 !important;
+        }
+        [data-testid="stRadio"] [data-baseweb="radio"] div {
+            background-color: transparent !important;
+        }
+
+        /* ---- Checkboxes ---- */
+        [data-testid="stCheckbox"] label,
+        [data-testid="stCheckbox"] span,
+        [data-testid="stCheckbox"] p {
+            color: #173A32 !important;
+        }
+
+        /* ---- Slider ---- */
+        [data-testid="stSlider"],
+        [data-testid="stSlider"] [data-baseweb="slider"] div,
+        [data-testid="stSlider"] [data-baseweb="slider"] p {
+            color: #173A32 !important;
+            background-color: transparent !important;
+        }
+        [data-testid="stSlider"] [data-baseweb="slider"] > div > div:first-child {
+            background-color: #E7E0CF !important;
+        }
+
+        /* ---- Caption / small text / labels ---- */
+        [data-testid="stCaptionContainer"] p,
+        [data-testid="stCaptionContainer"] span,
+        .stCaption, small {
+            color: #66766D !important;
+        }
+
+        /* ---- Selectbox label ---- */
+        [data-testid="stSelectbox"] label,
+        [data-testid="stSelectbox"] p {
+            color: #173A32 !important;
+        }
+
+        /* ---- Number input ---- */
+        [data-testid="stNumberInput"] label,
+        [data-testid="stNumberInput"] p,
+        [data-testid="stNumberInputField"] {
+            color: #173A32 !important;
+            background-color: #FFFFFF !important;
+        }
+
+        /* ---- Text input / Text area ---- */
+        [data-testid="stTextInput"] label,
+        [data-testid="stTextArea"] label {
+            color: #173A32 !important;
+        }
+        [data-testid="stTextInput"] input,
+        [data-testid="stTextArea"] textarea {
+            background-color: #FFFFFF !important;
+            color: #173A32 !important;
+        }
+
+        /* ---- Alerts / info / error / warning / success ---- */
+        [data-testid="stAlert"],
+        [data-testid="stInfo"],
+        [data-testid="stWarning"],
+        [data-testid="stSuccess"],
+        [data-testid="stError"],
+        .stAlert,
+        [role="alert"] {
+            background-color: #FFFFFF !important;
+            color: #173A32 !important;
+        }
+
+        /* ---- Toast ---- */
+        [data-testid="stToast"],
+        [data-testid="stToastContainer"] {
+            background-color: #FFFFFF !important;
+            color: #173A32 !important;
+        }
+
+        /* ---- Expander ---- */
+        [data-testid="stExpander"],
+        [data-testid="stExpanderDetails"],
+        [data-testid="stExpanderToggleIcon"] {
+            background-color: #FFFFFF !important;
+            color: #173A32 !important;
+        }
+
+        /* ---- Form ---- */
+        [data-testid="stForm"],
+        [data-testid="stFormSubmitButton"] {
+            background-color: #FFFFFF !important;
+            color: #173A32 !important;
+        }
+
+        /* ---- Buttons — secondary (default) ---- */
         .stButton > button {
             background: #FFFFFF !important;
             color: #173A32 !important;
             border-color: #E7E0CF !important;
         }
 
-        /* Primary buttons keep the brand evergreen in dark browser mode. */
+        .stButton > button:hover {
+            color: #173A32 !important;
+        }
+
+        /* ---- Buttons — primary (brand) ---- */
         .stButton > button[kind="primary"],
         .stButton > button[data-testid="baseButton-primary"],
         [data-testid="stBaseButton-primary"],
@@ -840,33 +1099,56 @@ def load_custom_css():
             color: #FFFFFF !important;
         }
 
-        /* Broad heading/text override — exclude buttons */
-        h1:not(.stButton h1), h2, h3, h4, h5, h6,
+        /* ---- Broad heading / text — exclude app-header brand elements ---- */
+        h1, h2, h3, h4, h5, h6,
         [data-testid="stMarkdownContainer"] p,
-        [data-testid="stMarkdownContainer"] span:not(.app-header-badge):not(.table-pill):not(.app-header-brand span),
-        [data-testid="stMarkdownContainer"] div:not(.app-header-brand div) {
+        [data-testid="stMarkdownContainer"] span:not(.app-header-badge):not(.table-pill),
+        [data-testid="stMarkdownContainer"] div,
+        [data-testid="stMarkdownContainer"] strong,
+        [data-testid="stMarkdownContainer"] li,
+        [data-testid="stWidgetLabel"] p,
+        [data-testid="stWidgetLabel"] label {
             color: #173A32 !important;
         }
-        
-        /* Ensure app-header elements remain white in dark mode */
+
+        /* ---- App header — keep white text on dark green banner ---- */
         .app-header-brand div,
         .app-header-brand span,
-        .app-header-badge,
-        .table-pill {
-            color: #FFFFFF !important;
+        .app-header-brand h1,
+        .app-header .app-header-badge,
+        .app-header .app-header-badge .icon-label,
+        .app-header .app-header-badge .icon-label * {
+            color: #0B3F35 !important;
+        }
+        .app-header .table-pill,
+        .app-header .table-pill .icon-label,
+        .app-header .table-pill .icon-label * {
+            color: #0B3F35 !important;
         }
 
+        /* ---- Stat strip cards ---- */
         .stat-card {
             background: #FFFFFF !important;
+            border-color: #E2E8F0 !important;
         }
 
         .stat-card .stat-value,
-        .stat-card .stat-label {
+        .stat-card .stat-label,
+        .stat-card div {
             color: #173A32 !important;
         }
 
+        /* ---- Budget progress ---- */
         .budget-progress-wrap {
             background: #FFFFFF !important;
+        }
+
+        /* ---- Scrollbars (Chrome) ---- */
+        ::-webkit-scrollbar {
+            background: #FBF8EF !important;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #C4B99A !important;
         }
     }
 
