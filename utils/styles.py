@@ -184,11 +184,18 @@ def load_custom_css():
     }
 
     /* Force slider track and thumb */
+    /* Thumb (circle handle) */
     [data-testid="stSlider"] [data-baseweb="slider"] [role="slider"] {
-        background-color: var(--primary) !important;
+        background-color: var(--danger) !important;
+        border-color: var(--danger) !important;
     }
-    [data-testid="stSlider"] [data-baseweb="slider"] div[class] {
-        background-color: #E7E0CF !important;
+    /* Inactive rail (the full-width light-red background track) */
+    [data-testid="stSlider"] [data-baseweb="slider"] [data-testid="stSliderTrack"] {
+        background-color: #FEE2E2 !important;
+    }
+    /* Active fill (the dark-red coloured portion left of the thumb) */
+    [data-testid="stSlider"] [data-baseweb="slider"] [data-testid="stSliderTrackFill"] {
+        background-color: var(--danger) !important;
     }
 
     /* Alerts / info / warning / success / error banners */
@@ -987,13 +994,22 @@ def load_custom_css():
 
         /* ---- Slider ---- */
         [data-testid="stSlider"],
-        [data-testid="stSlider"] [data-baseweb="slider"] div,
         [data-testid="stSlider"] [data-baseweb="slider"] p {
             color: #173A32 !important;
             background-color: transparent !important;
         }
-        [data-testid="stSlider"] [data-baseweb="slider"] > div > div:first-child {
-            background-color: #E7E0CF !important;
+        /* Inactive rail */
+        [data-testid="stSlider"] [data-baseweb="slider"] [data-testid="stSliderTrack"] {
+            background-color: #FEE2E2 !important;
+        }
+        /* Active fill */
+        [data-testid="stSlider"] [data-baseweb="slider"] [data-testid="stSliderTrackFill"] {
+            background-color: var(--danger) !important;
+        }
+        /* Thumb */
+        [data-testid="stSlider"] [data-baseweb="slider"] [role="slider"] {
+            background-color: var(--danger) !important;
+            border-color: var(--danger) !important;
         }
 
         /* ---- Caption / small text / labels ---- */
