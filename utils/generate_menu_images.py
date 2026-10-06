@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from io import BytesIO
 from pathlib import Path
 
@@ -120,6 +121,27 @@ def generate_image(session, gemini_client, provider, item, model, quality):
     return save_menu_image(item_name, base64.b64decode(encoded_image))
 
 
+def generate_gemini_image_with_progress(client, item, model, timeout_seconds):
+    """Run Gemini with a bounded request timeout and visible progress heartbeats."""
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(
+            generate_image,
+            None,
+            client,
+            "gemini",
+            item,
+            model,
+            "high",
+        )
+        started_at = time.monotonic()
+        while True:
+            try:
+                return future.result(timeout=15)
+            except FutureTimeoutError:
+                elapsed = int(time.monotonic() - started_at)
+                print(f"    Still waiting for Gemini ({elapsed}s elapsed)...", flush=True)
+
+
 def main():
     load_dotenv(PROJECT_ROOT / ".env")
     parser = argparse.ArgumentParser(description=__doc__)
@@ -127,6 +149,12 @@ def main():
     parser.add_argument("--model")
     parser.add_argument("--quality", choices=("medium", "high", "xhigh", "max"), default="high")
     parser.add_argument("--limit", type=int, help="Generate only the first N available items")
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=240,
+        help="Gemini request timeout in seconds (default: 240)",
+    )
     parser.add_argument("--overwrite", action="store_true", help="Regenerate images that already exist")
     args = parser.parse_args()
 
@@ -147,8 +175,12 @@ def main():
     gemini_client = None
     if args.provider == "gemini":
         from google import genai
+        from google.genai import types
 
-        gemini_client = genai.Client(api_key=api_key)
+        gemini_client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=args.timeout * 1000),
+        )
     else:
         session.headers.update({"Authorization": f"Bearer {api_key}"})
     failures = 0
@@ -160,12 +192,17 @@ def main():
             print(f"[{index}/{len(items)}] Skip existing: {output_path.name}")
             continue
 
-        print(f"[{index}/{len(items)}] Generating: {item_name}")
+        print(f"[{index}/{len(items)}] Generating: {item_name}", flush=True)
         for attempt in range(3):
             try:
-                generated_path = generate_image(
-                    session, gemini_client, args.provider, item, model, args.quality
-                )
+                if args.provider == "gemini":
+                    generated_path = generate_gemini_image_with_progress(
+                        gemini_client, item, model, args.timeout
+                    )
+                else:
+                    generated_path = generate_image(
+                        session, None, args.provider, item, model, args.quality
+                    )
                 print(f"    Saved {generated_path.relative_to(PROJECT_ROOT)}")
                 break
             except requests.HTTPError as error:
