@@ -981,9 +981,8 @@ def load_custom_css():
         [data-testid="stRadio"] p {
             color: #173A32 !important;
         }
-        [data-testid="stRadio"] [data-baseweb="radio"] div {
-            background-color: transparent !important;
-        }
+        
+        /* Removed overly aggressive transparent background for radio buttons */
 
         /* ---- Checkboxes ---- */
         [data-testid="stCheckbox"] label,
@@ -1355,6 +1354,26 @@ def load_custom_css():
         font-variant-ligatures: common-ligatures !important;
         -webkit-font-feature-settings: "liga" 1 !important;
         -webkit-font-smoothing: antialiased !important;
+    }
+
+    /* ============================================================
+       RADIO BUTTON CUSTOMIZATION
+    ============================================================ */
+    
+    /* Undo any global transparent background that hides the radio buttons */
+    [data-testid="stRadio"] [data-baseweb="radio"] div {
+        /* Let Streamlit's native layout engine handle positioning */
+    }
+
+    /* Ensure label text is properly colored without breaking layout */
+    [data-testid="stRadio"] [data-baseweb="radio"] p,
+    [data-testid="stRadio"] [data-baseweb="radio"] label {
+        color: #173A32 !important;
+    }
+
+    /* Space between options for horizontal layout */
+    [data-testid="stRadio"] [role="radiogroup"] {
+        gap: 2rem !important;
     }
 
     </style>
