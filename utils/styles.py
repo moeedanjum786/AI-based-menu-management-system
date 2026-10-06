@@ -7,6 +7,43 @@ Includes: forced light mode, dark mode overrides, full mobile responsiveness.
 import streamlit as st
 
 
+ICON_PATHS = {
+    "bag": '<path d="M6 7h12l1 14H5L6 7Z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
+    "wallet": '<rect x="3" y="6" width="18" height="15" rx="2"/><path d="M3 10h18M16 15h2"/><path d="M6 6V4h12"/>',
+    "target": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    "utensils": '<path d="M3 2v7a3 3 0 0 0 6 0V2M6 2v20M18 2v20M18 2c-3 3-3 7 0 9"/>',
+    "users": '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    "pin": '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
+    "plus": '<path d="M12 5v14M5 12h14"/>',
+    "minus": '<path d="M5 12h14"/>',
+    "trash": '<path d="M3 6h18M8 6V4h8v2m3 0-1 15H6L5 6m4 4v7m6-7v7"/>',
+    "close": '<path d="m18 6-12 12M6 6l12 12"/>',
+    "check": '<path d="m5 12 4 4L19 6"/>',
+    "search": '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    "sparkles": '<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/><path d="m19 14 1.2 2.8L23 18l-2.8 1.2L19 22l-1.2-2.8L15 18l2.8-1.2L19 14Z"/>',
+    "alert": '<path d="m10.3 3.9-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3.1l-8-14a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/>',
+    "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "chef": '<path d="M6 13a4 4 0 1 1 1-7.9 5 5 0 0 1 10 0A4 4 0 1 1 18 13v7H6v-7Z"/><path d="M9 20v-4m6 4v-4"/>',
+    "clipboard": '<rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 4V2h6v2M9 10h6m-6 4h6m-6 4h3"/>',
+    "star": '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z"/>',
+    "thumb-up": '<path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 5-8a3 3 0 0 1 2 3l-1 5h5a3 3 0 0 1 3 4l-2 7H7"/>',
+    "thumb-down": '<path d="M7 14V3H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3Zm0 0 5 8a3 3 0 0 0 2-3l-1-5h5a3 3 0 0 0 3-4l-2-7H7"/>',
+    "drink": '<path d="M7 3h10l-1 18H8L7 3Z"/><path d="m10 3 5-2M9 8h6"/>',
+    "table": '<rect x="3" y="7" width="18" height="7" rx="2"/><path d="M5 14v7m14-7v7M8 7V4m8 3V4"/>',
+}
+
+
+def icon(name, size=18, class_name="ui-icon"):
+    """Return a small inline SVG line icon for customer-facing UI."""
+    path_markup = ICON_PATHS.get(name, ICON_PATHS["sparkles"])
+    return (
+        f'<svg class="{class_name}" width="{size}" height="{size}" '
+        f'viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+        f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" '
+        f'aria-hidden="true" focusable="false">{path_markup}</svg>'
+    )
+
+
 def load_custom_css():
     """
     Inject custom CSS into the Streamlit app.
@@ -18,7 +55,7 @@ def load_custom_css():
     /* ============================================================
        GOOGLE FONTS IMPORT
     ============================================================ */
-    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0,0&display=swap');
 
     /* ============================================================
        FORCE LIGHT MODE — prevent OS dark mode from overriding
@@ -35,17 +72,18 @@ def load_custom_css():
        COLOR VARIABLES
     ============================================================ */
     :root {
-        --primary: #E53935;
-        --primary-dark: #D32F2F;
-        --secondary: #1E293B;
+        --primary: #0B4A3B;
+        --primary-dark: #07372D;
+        --secondary: #0B3F35;
+        --accent: #D99A1B;
         --success: #10B981;
         --warning: #F59E0B;
         --danger: #EF4444;
-        --bg-app: #FFF9F0;
+        --bg-app: #FBF8EF;
         --card-bg: #FFFFFF;
-        --text-main: #1E293B;
-        --text-muted: #64748B;
-        --border-light: #E2E8F0;
+        --text-main: #173A32;
+        --text-muted: #66766D;
+        --border-light: #E7E0CF;
     }
 
     /* ============================================================
@@ -58,7 +96,7 @@ def load_custom_css():
     .stApp {
         font-family: 'Inter', sans-serif !important;
         background-color: var(--bg-app) !important;
-        background: linear-gradient(180deg, #FFF9F0 0%, #FFF3E0 100%) !important;
+        background: linear-gradient(180deg, #FBF8EF 0%, #F4EFDF 100%) !important;
         color: var(--text-main) !important;
     }
 
@@ -87,11 +125,11 @@ def load_custom_css():
     [data-testid="stHeader"],
     [data-testid="stSidebar"],
     .stApp {
-        --background-color: #FFF9F0 !important;
+        --background-color: #FBF8EF !important;
         --secondary-background-color: #FFFFFF !important;
-        --text-color: #1E293B !important;
+        --text-color: #173A32 !important;
         --font: 'Inter', sans-serif !important;
-        background-color: #FFF9F0 !important;
+        background-color: #FBF8EF !important;
     }
 
     /* Force all containers to use light bg */
@@ -138,7 +176,7 @@ def load_custom_css():
         display: flex;
         justify-content: space-between;
         align-items: center;
-        background: #1E293B !important;
+        background: #0B3F35 !important;
         padding: 1rem 1.5rem;
         border-radius: 20px;
         margin-bottom: 2rem;
@@ -164,31 +202,94 @@ def load_custom_css():
         text-overflow: ellipsis;
     }
 
+    .brand-logo {
+        display: block;
+        width: 88px;
+        height: 80px;
+        object-fit: contain;
+        border-radius: 6px;
+        background: #FBF8EF;
+    }
+
+    .welcome-logo {
+        display: block;
+        width: min(240px, 70vw);
+        aspect-ratio: 1;
+        object-fit: contain;
+        margin: 0 auto 1rem;
+        border-radius: 8px;
+    }
+
+    .menu-image-placeholder {
+        display: grid;
+        place-items: center;
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        margin-bottom: 1rem;
+        border-radius: 8px;
+        background: #F0EBDD;
+        color: var(--secondary);
+        font-size: 3rem;
+    }
+
+    .cart-image-placeholder {
+        display: grid;
+        place-items: center;
+        width: 64px;
+        aspect-ratio: 1;
+        border-radius: 8px;
+        background: #F0EBDD;
+        color: var(--secondary);
+        font-size: 1.7rem;
+    }
+
+    div[data-testid="stImage"] {
+        overflow: hidden;
+        border-radius: 8px;
+    }
+
+    div[data-testid="stImage"] img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
+        border-radius: 8px;
+    }
+
     .app-header-right {
         display: flex;
-        gap: 0.5rem;
+        gap: 0.65rem;
         align-items: center;
         flex-shrink: 0;
     }
 
     .app-header-badge {
-        background: rgba(255,255,255,0.15) !important;
-        color: #FFFFFF !important;
-        padding: 0.4rem 0.7rem;
-        border-radius: 20px;
-        font-size: clamp(0.7rem, 2vw, 0.85rem);
-        font-weight: 600;
+        background: #FBF8EF !important;
+        color: #0B3F35 !important;
+        border: 1px solid #D99A1B;
+        padding: 0.55rem 0.85rem;
+        border-radius: 999px;
+        font-size: 0.9rem;
+        font-weight: 700;
         white-space: nowrap;
+        min-height: 40px;
+        display: inline-flex;
+        align-items: center;
+        box-shadow: 0 3px 10px rgba(0,0,0,0.16);
     }
 
     .table-pill {
-        background: var(--primary) !important;
-        color: #FFFFFF !important;
-        padding: 0.5rem 0.9rem;
-        border-radius: 20px;
+        background: #D99A1B !important;
+        color: #0B3F35 !important;
+        border: 1px solid #E9B64E;
+        padding: 0.55rem 0.9rem;
+        border-radius: 999px;
         font-weight: 700;
-        font-size: clamp(0.75rem, 2.5vw, 0.95rem);
-        box-shadow: 0 4px 12px rgba(229, 57, 53, 0.4);
+        font-size: 0.9rem;
+        min-height: 40px;
+        display: inline-flex;
+        align-items: center;
+        box-shadow: 0 3px 12px rgba(217, 154, 27, 0.32);
         white-space: nowrap;
     }
 
@@ -218,6 +319,20 @@ def load_custom_css():
         box-shadow: 0 4px 16px rgba(0,0,0,0.06);
         border: 1px solid var(--border-light);
         text-align: left;
+    }
+
+    @media (min-width: 1200px) {
+        .stat-card {
+            min-width: 156px;
+            padding: 1.1rem 1.3rem;
+        }
+    }
+
+    @media (min-width: 1600px) {
+        .stat-card {
+            min-width: 172px;
+            padding: 1.2rem 1.4rem;
+        }
     }
 
     .stat-card .stat-icon {
@@ -312,8 +427,14 @@ def load_custom_css():
     button[data-baseweb="tab"][aria-selected="true"] {
         background: #FFFFFF !important;
         border: 2px solid var(--primary) !important;
+        border-bottom-color: var(--primary) !important;
         color: var(--primary) !important;
-        box-shadow: 0 6px 16px rgba(229,57,53,0.15) !important;
+        box-shadow: 0 3px 10px rgba(11,63,53,0.08) !important;
+    }
+
+    div[data-baseweb="tab-highlight"] {
+        display: none !important;
+        opacity: 0 !important;
     }
 
     /* ============================================================
@@ -323,30 +444,36 @@ def load_custom_css():
         border-radius: 28px !important;
         font-weight: 700 !important;
         padding: 0.7rem 1.4rem !important;
-        border: 1.5px solid #E2E8F0 !important;
+        border: 1.5px solid var(--border-light) !important;
         background: #FFFFFF !important;
-        color: #1E293B !important;
+        color: var(--text-main) !important;
         transition: all 0.2s ease !important;
         box-shadow: 0 3px 10px rgba(0,0,0,0.04) !important;
         font-family: 'Inter', sans-serif !important;
+        min-height: 44px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        white-space: normal !important;
+        line-height: 1.25 !important;
     }
 
     .stButton > button:hover {
         border-color: #94A3B8 !important;
         transform: translateY(-2px);
-        color: #1E293B !important;
+        color: var(--text-main) !important;
     }
 
-    /* Primary buttons — red background, ALWAYS white text — every known Streamlit selector */
+    /* Primary buttons use the brand evergreen with white text. */
     .stButton > button[kind="primary"],
     .stButton > button[data-testid="baseButton-primary"],
     [data-testid="stBaseButton-primary"],
     button[data-testid="stBaseButton-primary"] {
-        background: #E53935 !important;
+        background: var(--primary) !important;
         background-image: none !important;
         border: none !important;
         color: #FFFFFF !important;
-        box-shadow: 0 6px 20px rgba(229, 57, 53, 0.35) !important;
+        box-shadow: 0 6px 20px rgba(11, 74, 59, 0.25) !important;
     }
 
     /* Target every possible child element inside primary buttons */
@@ -367,10 +494,10 @@ def load_custom_css():
     .stButton > button[kind="primary"]:hover,
     .stButton > button[data-testid="baseButton-primary"]:hover,
     [data-testid="stBaseButton-primary"]:hover {
-        background: #D32F2F !important;
+        background: var(--primary-dark) !important;
         color: #FFFFFF !important;
         transform: translateY(-3px);
-        box-shadow: 0 8px 25px rgba(229, 57, 53, 0.5) !important;
+        box-shadow: 0 8px 25px rgba(11, 74, 59, 0.32) !important;
     }
 
     .stButton > button[kind="primary"]:hover *,
@@ -382,11 +509,12 @@ def load_custom_css():
        BILL SUMMARY CARD
     ============================================================ */
     .bill-card {
-        background: #1E293B !important;
-        border-radius: 20px;
-        padding: 1.4rem 1.6rem;
-        color: #FFFFFF !important;
-        margin-top: 1.2rem;
+        background: #FFFFFF !important;
+        border: 1px solid var(--border-light);
+        border-radius: 12px;
+        padding: 1rem 1.2rem;
+        color: var(--text-main) !important;
+        margin-top: 1rem;
     }
 
     .bill-row {
@@ -394,7 +522,7 @@ def load_custom_css():
         justify-content: space-between;
         font-size: 0.9rem;
         padding: 0.4rem 0;
-        color: rgba(255,255,255,0.75) !important;
+        color: var(--text-muted) !important;
         font-weight: 500;
     }
 
@@ -405,8 +533,8 @@ def load_custom_css():
         font-weight: 800;
         padding-top: 1rem;
         margin-top: 0.8rem;
-        border-top: 2px dashed rgba(255,255,255,0.2);
-        color: #FFFFFF !important;
+        border-top: 1px solid var(--border-light);
+        color: var(--secondary) !important;
         font-family: 'Outfit', sans-serif;
     }
 
@@ -599,6 +727,11 @@ def load_custom_css():
             margin-bottom: 1.2rem;
         }
 
+        .brand-logo {
+            width: 68px;
+            height: 64px;
+        }
+
         .pref-hero {
             padding: 1.5rem 0.5rem 1rem;
         }
@@ -617,6 +750,27 @@ def load_custom_css():
         }
     }
 
+    @media screen and (max-width: 480px) {
+        .app-header {
+            flex-wrap: wrap;
+        }
+
+        .app-header-brand {
+            flex: 1 1 100%;
+        }
+
+        .app-header-right {
+            width: 100%;
+            justify-content: flex-end;
+        }
+
+        .stButton > button {
+            padding: 0.6rem 0.7rem !important;
+            border-radius: 10px !important;
+        }
+    }
+
+
     /* ============================================================
        DARK-MODE HARD OVERRIDE — forces everything to light
     ============================================================ */
@@ -626,9 +780,9 @@ def load_custom_css():
         [data-testid="stAppViewContainer"],
         [data-testid="stMain"],
         [data-testid="stHeader"] {
-            background-color: #FFF9F0 !important;
-            background: linear-gradient(180deg, #FFF9F0 0%, #FFF3E0 100%) !important;
-            color: #1E293B !important;
+            background-color: #FBF8EF !important;
+            background: linear-gradient(180deg, #FBF8EF 0%, #F4EFDF 100%) !important;
+            color: #173A32 !important;
         }
 
         [data-testid="stVerticalBlock"] > [data-testid="stVerticalBlockBorderWrapper"] > div {
@@ -639,37 +793,37 @@ def load_custom_css():
         [data-baseweb="input"] div,
         input, select, textarea {
             background-color: #FFFFFF !important;
-            color: #1E293B !important;
+            color: #173A32 !important;
         }
 
         button[data-baseweb="tab"] {
             background: #FFFFFF !important;
-            color: #1E293B !important;
+            color: #173A32 !important;
         }
 
         button[data-baseweb="tab"][aria-selected="true"] {
             background: #FFFFFF !important;
-            color: #E53935 !important;
-            border-color: #E53935 !important;
+            color: #0B4A3B !important;
+            border-color: #0B4A3B !important;
         }
 
         /* Secondary/default buttons: white bg, dark text */
         .stButton > button {
             background: #FFFFFF !important;
-            color: #1E293B !important;
-            border-color: #E2E8F0 !important;
+            color: #173A32 !important;
+            border-color: #E7E0CF !important;
         }
 
-        /* Primary buttons: red bg, ALWAYS white text — most specific */
+        /* Primary buttons keep the brand evergreen in dark browser mode. */
         .stButton > button[kind="primary"],
         .stButton > button[data-testid="baseButton-primary"],
         [data-testid="stBaseButton-primary"],
         button[data-testid="stBaseButton-primary"] {
-            background: #E53935 !important;
+            background: #0B4A3B !important;
             background-image: none !important;
             border: none !important;
             color: #FFFFFF !important;
-            box-shadow: 0 6px 20px rgba(229, 57, 53, 0.35) !important;
+            box-shadow: 0 6px 20px rgba(11, 74, 59, 0.25) !important;
         }
 
         .stButton > button[kind="primary"] *,
@@ -691,7 +845,7 @@ def load_custom_css():
         [data-testid="stMarkdownContainer"] p,
         [data-testid="stMarkdownContainer"] span:not(.app-header-badge):not(.table-pill):not(.app-header-brand span),
         [data-testid="stMarkdownContainer"] div:not(.app-header-brand div) {
-            color: #1E293B !important;
+            color: #173A32 !important;
         }
         
         /* Ensure app-header elements remain white in dark mode */
@@ -708,7 +862,7 @@ def load_custom_css():
 
         .stat-card .stat-value,
         .stat-card .stat-label {
-            color: #1E293B !important;
+            color: #173A32 !important;
         }
 
         .budget-progress-wrap {
@@ -716,27 +870,194 @@ def load_custom_css():
         }
     }
 
+    [data-testid="stMarkdownContainer"] .bill-card {
+        background: #FFFFFF !important;
+        border: 1px solid var(--border-light);
+        color: var(--text-main) !important;
+    }
+
+    [data-testid="stMarkdownContainer"] .bill-card .bill-row,
+    [data-testid="stMarkdownContainer"] .bill-card .bill-row span {
+        color: var(--text-muted) !important;
+    }
+
+    [data-testid="stMarkdownContainer"] .bill-card .bill-total-row,
+    [data-testid="stMarkdownContainer"] .bill-card .bill-total-row span {
+        color: var(--secondary) !important;
+        border-color: var(--border-light) !important;
+    }
+
+    .app-header .app-header-badge,
+    .app-header .app-header-badge .icon-label,
+    .app-header .app-header-badge .icon-label * {
+        color: #0B3F35 !important;
+    }
+
+    .app-header .table-pill,
+    .app-header .table-pill .icon-label,
+    .app-header .table-pill .icon-label * {
+        color: #0B3F35 !important;
+    }
+
+    .app-header .app-header-badge svg,
+    .app-header .table-pill svg {
+        color: #0B3F35 !important;
+        stroke: currentColor !important;
+    }
+
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-cart_inc_"]):not(:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"][class*="st-key-cart_inc_"])) {
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 0.5rem !important;
+        width: 100% !important;
+    }
+
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-cart_inc_"]):not(:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"][class*="st-key-cart_inc_"])) > [data-testid="stColumn"]:nth-child(1) {
+        flex: 0 0 64px !important;
+        width: 64px !important;
+        min-width: 64px !important;
+        max-width: 64px !important;
+    }
+
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-cart_inc_"]):not(:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"][class*="st-key-cart_inc_"])) > [data-testid="stColumn"]:nth-child(2) {
+        flex: 1 1 auto !important;
+        width: auto !important;
+        min-width: 0 !important;
+    }
+
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-cart_inc_"]):not(:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"][class*="st-key-cart_inc_"])) > [data-testid="stColumn"]:nth-child(3) {
+        flex: 0 0 138px !important;
+        width: 138px !important;
+        min-width: 138px !important;
+        max-width: 138px !important;
+    }
+
+    div[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"][class*="st-key-cart_inc_"]) {
+        flex-wrap: nowrap !important;
+        justify-content: flex-end !important;
+        align-items: center !important;
+        gap: 0.4rem !important;
+        width: 100% !important;
+    }
+
+    div[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"][class*="st-key-cart_inc_"]) > [data-testid="stColumn"] {
+        flex: 0 0 42px !important;
+        width: 42px !important;
+        min-width: 42px !important;
+        max-width: 42px !important;
+        padding: 0 !important;
+    }
+
+    div[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"][class*="st-key-cart_inc_"]) .stButton > button {
+        box-sizing: border-box !important;
+        width: 42px !important;
+        min-width: 42px !important;
+        height: 44px !important;
+        min-height: 44px !important;
+        padding: 0 !important;
+        border-radius: 50% !important;
+    }
+
+    .st-key-close_drawer_btn .stButton > button {
+        width: 44px !important;
+        min-width: 44px !important;
+        margin-left: auto !important;
+        padding: 0 !important;
+    }
+
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-close_drawer_btn"]) {
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+    }
+
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-close_drawer_btn"]) > [data-testid="stColumn"]:first-child {
+        flex: 1 1 auto !important;
+        width: auto !important;
+        min-width: 0 !important;
+    }
+
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-close_drawer_btn"]) > [data-testid="stColumn"]:last-child {
+        flex: 0 0 44px !important;
+        width: 44px !important;
+        min-width: 44px !important;
+        max-width: 44px !important;
+    }
+
+    .st-key-close_drawer_btn [data-testid="stBaseButton-secondary"] {
+        width: 44px !important;
+        min-width: 44px !important;
+        max-width: 44px !important;
+    }
+
+    .st-key-clear_cart_btn,
+    .st-key-checkout_btn {
+        width: 100% !important;
+    }
+
+    .st-key-clear_cart_btn .stButton > button,
+    .st-key-checkout_btn .stButton > button {
+        width: 100% !important;
+    }
+
+    @media (max-width: 640px) {
+        div[data-testid="stHorizontalBlock"]:has(.st-key-clear_cart_btn):has(.st-key-checkout_btn) {
+            flex-wrap: wrap !important;
+            flex: 0 0 calc(100% + 48px) !important;
+            width: calc(100% + 48px) !important;
+            max-width: none !important;
+            margin-right: -48px !important;
+        }
+
+        div[data-testid="stHorizontalBlock"]:has(.st-key-clear_cart_btn):has(.st-key-checkout_btn) > [data-testid="stColumn"] {
+            flex: 0 0 100% !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+        }
+
+        div[data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] span#sticky-footer) > [data-testid="stHorizontalBlock"] {
+            width: 100% !important;
+            align-items: stretch !important;
+        }
+
+        div[data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] span#sticky-footer) > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+            flex: 1 1 100% !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+        }
+
+    }
+
+    .ui-icon {
+        display: inline-block;
+        vertical-align: middle;
+        flex: 0 0 auto;
+    }
+
+    .icon-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+    }
+
+    [data-testid="stIconMaterial"] {
+        font-family: "Material Symbols Rounded" !important;
+        font-weight: normal !important;
+        font-style: normal !important;
+        font-size: 20px !important;
+        line-height: 1 !important;
+        letter-spacing: normal !important;
+        text-transform: none !important;
+        white-space: nowrap !important;
+        word-wrap: normal !important;
+        direction: ltr !important;
+        font-feature-settings: "liga" 1 !important;
+        font-variant-ligatures: common-ligatures !important;
+        -webkit-font-feature-settings: "liga" 1 !important;
+        -webkit-font-smoothing: antialiased !important;
+    }
+
     </style>
     """, unsafe_allow_html=True)
-
-
-def cuisine_emoji(cuisine_name):
-    """
-    Return an emoji icon based on cuisine name.
-
-    Args:
-        cuisine_name (str): Name of the cuisine
-
-    Returns:
-        str: Emoji representing the cuisine
-    """
-    mapping = {
-        'Desi BBQ': '🍢',
-        'Fast Food': '🍔',
-        'Continental': '🥩',
-        'Chinese': '🥡',
-        'Beverages': '🥤',
-        'Desserts': '🍰',
-        'Thai': '🍜'
-    }
-    return mapping.get(cuisine_name, '🍽️')
