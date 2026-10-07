@@ -2,11 +2,11 @@
 
 import argparse
 import base64
+import multiprocessing
 import os
 import re
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from io import BytesIO
 from pathlib import Path
 
@@ -121,25 +121,80 @@ def generate_image(session, gemini_client, provider, item, model, quality):
     return save_menu_image(item_name, base64.b64decode(encoded_image))
 
 
-def generate_gemini_image_with_progress(client, item, model, timeout_seconds):
-    """Run Gemini with a bounded request timeout and visible progress heartbeats."""
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        future = executor.submit(
-            generate_image,
-            None,
-            client,
-            "gemini",
-            item,
-            model,
-            "high",
+def _gemini_worker(item, model, timeout_seconds, result_pipe):
+    """Generate one Gemini image in a process the parent can terminate on timeout."""
+    try:
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(
+            api_key=os.environ["GOOGLE_API_KEY"],
+            http_options=types.HttpOptions(timeout=timeout_seconds * 1000),
         )
-        started_at = time.monotonic()
-        while True:
-            try:
-                return future.result(timeout=15)
-            except FutureTimeoutError:
-                elapsed = int(time.monotonic() - started_at)
+        image_path = generate_image(None, client, "gemini", item, model, "high")
+        result_pipe.send(("ok", str(image_path)))
+    except BaseException as error:
+        result_pipe.send(("error", str(error), getattr(error, "code", None)))
+    finally:
+        result_pipe.close()
+
+
+def generate_gemini_image_with_progress(item, model, timeout_seconds):
+    """Run Gemini with visible progress and a hard process-level deadline."""
+    context = multiprocessing.get_context("spawn")
+    receive_pipe, send_pipe = context.Pipe(duplex=False)
+    worker = context.Process(
+        target=_gemini_worker,
+        args=(item, model, timeout_seconds, send_pipe),
+    )
+    worker.start()
+    send_pipe.close()
+
+    deadline = time.monotonic() + timeout_seconds
+    next_heartbeat = time.monotonic() + 15
+    result = None
+    try:
+        while time.monotonic() < deadline:
+            if receive_pipe.poll(0.2):
+                result = receive_pipe.recv()
+                break
+            if not worker.is_alive():
+                break
+            if time.monotonic() >= next_heartbeat:
+                elapsed = int(time.monotonic() - (deadline - timeout_seconds))
                 print(f"    Still waiting for Gemini ({elapsed}s elapsed)...", flush=True)
+                next_heartbeat = time.monotonic() + 15
+
+        if result is None and receive_pipe.poll():
+            result = receive_pipe.recv()
+
+        if result is None and worker.is_alive():
+            worker.terminate()
+            worker.join(timeout=5)
+            if worker.is_alive():
+                worker.kill()
+                worker.join()
+            raise TimeoutError(
+                f"Gemini did not respond within {timeout_seconds} seconds; "
+                "the request was terminated. Try again later or use a shorter prompt."
+            )
+
+        worker.join(timeout=5)
+        if result is None:
+            raise RuntimeError(
+                f"Gemini worker exited without a result (exit code {worker.exitcode})."
+            )
+        if result[0] == "error":
+            error_message = result[1]
+            if result[2]:
+                error_message = f"Gemini error {result[2]}: {error_message}"
+            raise RuntimeError(error_message)
+        return Path(result[1])
+    finally:
+        receive_pipe.close()
+        if worker.is_alive():
+            worker.terminate()
+            worker.join(timeout=5)
 
 
 def main():
@@ -172,16 +227,7 @@ def main():
         parser.error("No available menu items found in the configured database.")
 
     session = requests.Session()
-    gemini_client = None
-    if args.provider == "gemini":
-        from google import genai
-        from google.genai import types
-
-        gemini_client = genai.Client(
-            api_key=api_key,
-            http_options=types.HttpOptions(timeout=args.timeout * 1000),
-        )
-    else:
+    if args.provider == "openai":
         session.headers.update({"Authorization": f"Bearer {api_key}"})
     failures = 0
 
@@ -197,7 +243,7 @@ def main():
             try:
                 if args.provider == "gemini":
                     generated_path = generate_gemini_image_with_progress(
-                        gemini_client, item, model, args.timeout
+                        item, model, args.timeout
                     )
                 else:
                     generated_path = generate_image(
