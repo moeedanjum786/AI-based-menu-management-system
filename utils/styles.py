@@ -1376,5 +1376,115 @@ def load_custom_css():
         gap: 2rem !important;
     }
 
+    /* ============================================================
+       CART DRAWER — permanent CSS (always loaded so <style> tags
+       never disappear from <head> between rerenders, which would
+       cause DOM-shift bugs with Streamlit's element reconciliation).
+
+       Visibility is driven purely by whether the container has
+       a child span#cart-drawer-open (visible) or
+       span#cart-drawer-closed (hidden / zero-size placeholder).
+    ============================================================ */
+
+    /* 1. Dark semi-transparent backdrop behind the cart drawer —
+       Applied to body::before when the drawer is open.
+       z-index is 999990, placing it above page content (and behind the drawer at 999999).
+       pointer-events: none ensures it never blocks clicks or touches. */
+    body:has(span#cart-drawer-open)::before {
+        content: "";
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        background: rgba(0, 0, 0, 0.45);
+        z-index: 999990;
+        pointer-events: none;
+        transition: opacity 0.3s ease;
+    }
+
+    /* 2. OPEN state — fixed sliding panel */
+    div[data-testid="stVerticalBlock"]:has(> div.element-container span#cart-drawer-open) {
+        position: fixed !important;
+        top: 0 !important;
+        right: 0 !important;
+        width: 35vw !important;
+        min-width: 380px !important;
+        max-width: 100vw !important;
+        height: 100vh !important;
+        background: white !important;
+        z-index: 999999 !important;
+        padding: 0 1.5rem !important;
+        margin: 0 !important;
+        box-shadow: -5px 0 25px rgba(0,0,0,0.2) !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        animation: cartSlideIn 0.3s ease-out forwards !important;
+    }
+
+    /* 3. CLOSED state — completely hidden, zero size, no interaction */
+    div[data-testid="stVerticalBlock"]:has(> div.element-container span#cart-drawer-closed) {
+        display: none !important;
+        visibility: hidden !important;
+        width: 0 !important;
+        height: 0 !important;
+        overflow: hidden !important;
+        pointer-events: none !important;
+        position: absolute !important;
+        top: -9999px !important;
+        left: -9999px !important;
+    }
+
+    @keyframes cartSlideIn {
+        from { transform: translateX(100%); }
+        to   { transform: translateX(0); }
+    }
+
+    /* 4. Responsive widths for open drawer */
+    @media (max-width: 992px) {
+        div[data-testid="stVerticalBlock"]:has(> div.element-container span#cart-drawer-open) {
+            width: 50vw !important;
+        }
+    }
+    @media (max-width: 768px) {
+        div[data-testid="stVerticalBlock"]:has(> div.element-container span#cart-drawer-open) {
+            width: 75vw !important;
+        }
+    }
+    @media (max-width: 480px) {
+        div[data-testid="stVerticalBlock"]:has(> div.element-container span#cart-drawer-open) {
+            width: 100vw !important;
+            min-width: 100vw !important;
+        }
+    }
+
+    /* 5. Sticky Header inside drawer */
+    div[data-testid="stVerticalBlock"]:has(> div.element-container span#sticky-header) {
+        position: sticky !important;
+        top: 0 !important;
+        background: white !important;
+        z-index: 100 !important;
+        margin-left: -1.5rem !important;
+        margin-right: -1.5rem !important;
+        padding: 1.5rem 1.5rem 0.5rem 1.5rem !important;
+        border-bottom: 1px solid #E2E8F0 !important;
+        margin-bottom: 1rem !important;
+    }
+
+    /* 6. Sticky Footer inside drawer */
+    div[data-testid="stVerticalBlock"]:has(> div.element-container span#sticky-footer) {
+        position: sticky !important;
+        bottom: 0 !important;
+        background: white !important;
+        z-index: 100 !important;
+        margin-left: -1.5rem !important;
+        margin-right: -1.5rem !important;
+        padding: 1rem 1.5rem 1.5rem 1.5rem !important;
+        border-top: 1px solid #E2E8F0 !important;
+        margin-top: auto !important;
+    }
+
     </style>
     """, unsafe_allow_html=True)

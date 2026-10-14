@@ -142,11 +142,38 @@ def initialize_session_state():
         'alternatives': [],
         'preference_submitted': False,
         'proceed_error': None,
-        'show_cart_drawer': False  # Track cart drawer visibility
+        'show_cart_drawer': False,          # Track cart drawer visibility
+        'budget_confirmed': False,          # True when Confirm Budget passed
+        'budget_confirmed_cart_hash': None, # Hash of cart at confirmation time
+        'customer_accepted_overbudget': False,  # True when Go Over Budget chosen
     }
     for key, value in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = value
+
+
+def _cart_hash():
+    """Return a lightweight fingerprint of the current cart.
+
+    Used to detect cart changes after budget confirmation so we can
+    invalidate the previous confirmation automatically.
+    """
+    cart = st.session_state.get('cart', {})
+    # Sort by item_id for a stable representation
+    parts = [
+        f"{iid}:{data['quantity']}:{data['price']:.4f}"
+        for iid, data in sorted(cart.items())
+    ]
+    return "|".join(parts)
+
+
+def _invalidate_budget_confirmation():
+    """Clear any prior budget confirmation / over-budget acceptance."""
+    st.session_state.budget_confirmed = False
+    st.session_state.budget_confirmed_cart_hash = None
+    st.session_state.customer_accepted_overbudget = False
+    st.session_state.show_budget_dialog = False
+    st.session_state.show_alternatives = False
 
 
 # ============================================================
@@ -163,6 +190,7 @@ def add_to_cart(item_id, item_name, price):
             'quantity': 1,
             'image_url': None
         }
+    _invalidate_budget_confirmation()
 
 
 def remove_one_from_cart(item_id):
@@ -171,16 +199,19 @@ def remove_one_from_cart(item_id):
             st.session_state.cart[item_id]['quantity'] -= 1
         else:
             del st.session_state.cart[item_id]
+    _invalidate_budget_confirmation()
 
 
 def remove_item_completely(item_id):
     """Remove an item from cart regardless of quantity"""
     if item_id in st.session_state.cart:
         del st.session_state.cart[item_id]
+    _invalidate_budget_confirmation()
 
 
 def clear_cart():
     st.session_state.cart = {}
+    _invalidate_budget_confirmation()
 
 
 def get_cart_count():
@@ -251,29 +282,103 @@ def place_order(table_id, budget, budget_exceeded, customer_accepted_overbudget)
         return False
 
 
+def handle_confirm_budget():
+    """Validate cart total against budget when 'Confirm Budget' is clicked.
+
+    - No budget set  → nothing to confirm (shouldn't be reachable).
+    - Within budget  → mark budget_confirmed; hide any old dialogs.
+    - Over budget    → show the budget dialog (alternatives / go over).
+
+    This function does NOT place the order.
+    """
+    if not st.session_state.cart:
+        st.session_state.proceed_error = "Your cart is empty. Add items first."
+        return
+
+    budget = to_float(st.session_state.get('budget', 0) or 0)
+    if budget <= 0:
+        # Shouldn't happen (button hidden when no budget), but guard anyway
+        return
+
+    budget_status = check_budget_status(st.session_state.cart, budget)
+
+    # Reset any previous decision before storing the new one
+    st.session_state.customer_accepted_overbudget = False
+
+    if budget_status['is_over_budget']:
+        # Show over-budget dialog — user must choose See Alternatives / Go Over
+        st.session_state.show_budget_dialog = True
+        st.session_state.show_alternatives = False
+        st.session_state.budget_confirmed = False
+        st.session_state.budget_confirmed_cart_hash = None
+    else:
+        # Within budget — mark confirmed so Place Order can proceed
+        st.session_state.budget_confirmed = True
+        st.session_state.budget_confirmed_cart_hash = _cart_hash()
+        st.session_state.show_budget_dialog = False
+        st.session_state.show_alternatives = False
+
+
 def handle_proceed_to_order():
-    """Handle checkout button - places order or shows budget dialog"""
+    """Handle Place Order button.
+
+    Order of checks:
+      1. Cart must not be empty.
+      2. If no budget is set → place directly.
+      3. If budget is set:
+         a. Verify the budget confirmation is still valid for the current cart.
+         b. If over budget, the customer must have explicitly accepted it.
+         c. Place the order with the correct budget/overbudget flags.
+    """
     if not st.session_state.cart:
         st.session_state.proceed_error = "Your cart is empty. Add items first."
         return
 
     budget = to_float(st.session_state.get('budget', 0) or 0)
 
+    # ── No budget limit selected ─────────────────────────────────────────────
     if budget <= 0:
         success = place_order(st.session_state.table_id, 0.0, False, False)
         if not success:
             st.session_state.proceed_error = "Failed to place order. Try again."
         return
 
+    # ── Budget is set — require confirmation ─────────────────────────────────
+    confirmed = st.session_state.get('budget_confirmed', False)
+    confirmed_hash = st.session_state.get('budget_confirmed_cart_hash')
+    current_hash = _cart_hash()
+
+    # Invalidate stale confirmation (cart changed since last Confirm Budget)
+    if confirmed and confirmed_hash != current_hash:
+        confirmed = False
+        _invalidate_budget_confirmation()
+
+    if not confirmed:
+        # Customer hasn't confirmed the budget (or cart changed) — prompt them
+        st.session_state.proceed_error = (
+            "Please click \"Confirm Budget\" before placing your order."
+        )
+        return
+
+    # ── Budget confirmed — determine over/under flags ─────────────────────────
+    accepted_over = st.session_state.get('customer_accepted_overbudget', False)
     budget_status = check_budget_status(st.session_state.cart, budget)
 
-    if budget_status['is_over_budget']:
+    if budget_status['is_over_budget'] and not accepted_over:
+        # Budget is over and customer hasn't accepted it — re-show dialog
         st.session_state.show_budget_dialog = True
         st.session_state.show_alternatives = False
-    else:
-        success = place_order(st.session_state.table_id, budget, False, False)
-        if not success:
-            st.session_state.proceed_error = "Failed to place order. Try again."
+        st.session_state.budget_confirmed = False
+        return
+
+    success = place_order(
+        st.session_state.table_id,
+        budget,
+        budget_status['is_over_budget'],
+        accepted_over
+    )
+    if not success:
+        st.session_state.proceed_error = "Failed to place order. Try again."
 
 
 # ============================================================
@@ -307,9 +412,9 @@ def render_preference_form():
     </div>
     """, unsafe_allow_html=True)
 
-    col1, col2 = st.columns(2, gap="large")
+    col1, col2, col3 = st.columns([1, 2, 1])
 
-    with col1:
+    with col2:
         with st.container(border=True):
             st.markdown(f"### {icon('utensils')} Cuisine Preference", unsafe_allow_html=True)
             cuisines = get_all_cuisines()
@@ -321,40 +426,9 @@ def render_preference_form():
             )
             st.caption("Choose a category or explore everything we offer")
 
-    with col2:
-        with st.container(border=True):
-            st.markdown(f"### {icon('wallet')} Budget Preference", unsafe_allow_html=True)
-            budget_option = st.radio(
-                "Budget",
-                ["Set a budget", "No budget limit"],
-                label_visibility="collapsed",
-                horizontal=True
-            )
-    
-            budget = 0.0
-            if budget_option == "Set a budget":
-                budget = st.slider(
-                    "Your budget (PKR)",
-                    min_value=200.0,
-                    max_value=5000.0,
-                    value=1000.0,
-                    step=50.0,
-                    format="Rs. %.0f"
-                )
-                tax_rate = float(os.getenv('TAX_RATE', 18)) / 100
-                service_rate = float(os.getenv('SERVICE_CHARGE', 5)) / 100
-                food_budget = round(budget / (1 + tax_rate + service_rate), 2)
-                st.caption(
-                    f"Tax {int(tax_rate*100)}% + service {int(service_rate*100)}% included"
-                )
-
-    st.write("")
-    col1, col2, col3 = st.columns([1.2, 1, 1.2])
-    with col2:
+        st.write("")
         if st.button("Browse Menu", type="primary", use_container_width=True, icon=":material/arrow_forward:"):
             st.session_state.selected_cuisine = selected_cuisine
-            st.session_state.budget = budget if budget_option == "Set a budget" else 0.0
-            st.session_state.budget_set = True
             st.session_state.preference_submitted = True
             st.rerun()
 
@@ -508,11 +582,119 @@ def render_cart_panel(in_drawer=False, show_actions=True):
         </div>
         """, unsafe_allow_html=True)
 
-        # ---- Budget progress ----
-        if budget > 0:
-            budget_status = check_budget_status(st.session_state.cart, budget)
+        # ---- Budget Preference Section (Relocated into Cart) ----
+        st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown(f"<h4 style='margin:0 0 0.5rem 0;'>{icon('wallet')} Budget Preference</h4>", unsafe_allow_html=True)
+            current_budget = to_float(st.session_state.get('budget', 0) or 0)
+            default_index = 0 if current_budget > 0 else 1
+
+            budget_option = st.radio(
+                "Budget",
+                ["Set a budget", "No budget limit"],
+                index=default_index,
+                key="cart_budget_option_radio",
+                label_visibility="collapsed",
+                horizontal=True
+            )
+
+            if budget_option == "Set a budget":
+                saved_slider_val = current_budget if current_budget >= 200.0 else 1000.0
+                selected_budget = st.slider(
+                    "Your budget (PKR)",
+                    min_value=200.0,
+                    max_value=5000.0,
+                    value=float(saved_slider_val),
+                    step=50.0,
+                    format="Rs. %.0f",
+                    key="cart_budget_slider"
+                )
+                tax_rate = float(os.getenv('TAX_RATE', 18)) / 100
+                service_rate = float(os.getenv('SERVICE_CHARGE', 5)) / 100
+                food_budget = round(selected_budget / (1 + tax_rate + service_rate), 2)
+                st.caption(
+                    f"Tax {int(tax_rate*100)}% + service {int(service_rate*100)}% included"
+                )
+                if st.session_state.get('budget') != selected_budget:
+                    st.session_state.budget = selected_budget
+                    st.session_state.budget_set = True
+                    st.rerun()
+            else:
+                if st.session_state.get('budget', 0) != 0.0:
+                    st.session_state.budget = 0.0
+                    st.session_state.budget_set = False
+                    st.rerun()
+
+        # ---- Budget progress bar (if a budget limit is set) ----
+        active_budget = to_float(st.session_state.get('budget', 0) or 0)
+        if active_budget > 0:
+            budget_status = check_budget_status(st.session_state.cart, active_budget)
             st.write("")
-            render_budget_progress_bar(budget_status, budget)
+            render_budget_progress_bar(budget_status, active_budget)
+
+            # ── Confirm Budget button ─────────────────────────────────────
+            # Only shown when the customer has chosen "Set a budget".
+            # It validates the cart total and either marks the budget as
+            # confirmed (within budget) or opens the over-budget dialog.
+            confirmed = st.session_state.get('budget_confirmed', False)
+            confirmed_hash = st.session_state.get('budget_confirmed_cart_hash')
+            current_hash = _cart_hash()
+            # Auto-invalidate if cart changed since last confirmation
+            if confirmed and confirmed_hash != current_hash:
+                confirmed = False
+                _invalidate_budget_confirmation()
+
+            accepted_over = st.session_state.get('customer_accepted_overbudget', False)
+
+            # Show green success banner when budget is confirmed and within limit
+            if confirmed and not budget_status['is_over_budget']:
+                st.markdown("""
+                <div style="
+                    background: #F0FDF4;
+                    border: 1.5px solid #86EFAC;
+                    border-radius: 14px;
+                    padding: 0.75rem 1rem;
+                    margin-top: 0.6rem;
+                    font-weight: 700;
+                    font-size: 0.92rem;
+                    color: #166534;
+                    display: flex;
+                    align-items: center;
+                    gap: 0.5rem;
+                ">
+                    ✓ Budget confirmed — click <em>Place Order</em> to continue
+                </div>
+                """, unsafe_allow_html=True)
+            elif accepted_over:
+                st.markdown("""
+                <div style="
+                    background: #FFFBEB;
+                    border: 1.5px solid #FCD34D;
+                    border-radius: 14px;
+                    padding: 0.75rem 1rem;
+                    margin-top: 0.6rem;
+                    font-weight: 700;
+                    font-size: 0.92rem;
+                    color: #92400E;
+                    display: flex;
+                    align-items: center;
+                    gap: 0.5rem;
+                ">
+                    ⚠ Going over budget — click <em>Place Order</em> to continue
+                </div>
+                """, unsafe_allow_html=True)
+
+            st.write("")
+            if st.button(
+                "Confirm Budget",
+                key="confirm_budget_btn",
+                type="secondary",
+                use_container_width=True,
+                icon=":material/task_alt:",
+                help="Validate your budget against the current cart total"
+            ):
+                handle_confirm_budget()
+                st.rerun()
 
         if st.session_state.get('proceed_error'):
             st.error(st.session_state.proceed_error)
@@ -525,8 +707,6 @@ def render_cart_panel(in_drawer=False, show_actions=True):
             with col1:
                 if st.button("Clear Cart", key="clear_cart_btn", use_container_width=True, icon=":material/delete_outline:"):
                     clear_cart()
-                    st.session_state.show_budget_dialog = False
-                    st.session_state.show_alternatives = False
                     st.rerun()
             with col2:
                 if st.button("Place Order", key="checkout_btn", type="primary", use_container_width=True, icon=":material/check_circle:"):
@@ -539,99 +719,50 @@ def render_cart_panel(in_drawer=False, show_actions=True):
 # ============================================================
 
 def render_drawer():
-    if not st.session_state.get('show_cart_drawer', False):
-        return
+    is_open = st.session_state.get('show_cart_drawer', False)
 
-    st.markdown("""
-    <style>
-    /* 1. Overlay background - blocks clicks to main page */
-    .drawer-overlay {
-        position: fixed;
-        top: 0; left: 0; width: 100vw; height: 100vh;
-        background: rgba(0,0,0,0.5);
-        z-index: 999998;
-    }
-    
-    /* 2. Target the exact st.container() that holds our drawer using direct child matching */
-    div[data-testid="stVerticalBlock"]:has(> div.element-container span#cart-drawer-target) {
-        position: fixed !important;
-        top: 0 !important;
-        right: 0 !important;
-        width: 35vw !important; /* 35% of Desktop Screen */
-        min-width: 380px !important;
-        max-width: 100vw !important;
-        height: 100vh !important;
-        background: white !important;
-        z-index: 999999 !important;
-        padding: 0 1.5rem !important; /* Internal padding */
-        margin: 0 !important;
-        box-shadow: -5px 0 25px rgba(0,0,0,0.2) !important;
-        display: flex !important;
-        flex-direction: column !important;
-        overflow-y: auto !important; /* True vertical scrolling! */
-        overflow-x: hidden !important;
-        animation: slideIn 0.3s ease-out forwards !important;
-    }
-    
-    @media (max-width: 992px) {
-        div[data-testid="stVerticalBlock"]:has(> div.element-container span#cart-drawer-target) { width: 50vw !important; }
-    }
-    @media (max-width: 768px) {
-        div[data-testid="stVerticalBlock"]:has(> div.element-container span#cart-drawer-target) { width: 75vw !important; }
-    }
-    @media (max-width: 480px) {
-        div[data-testid="stVerticalBlock"]:has(> div.element-container span#cart-drawer-target) { width: 100vw !important; min-width: 100vw !important; }
-    }
-    
-    @keyframes slideIn {
-        from { transform: translateX(100%); }
-        to { transform: translateX(0); }
-    }
-    
-    /* 3. Sticky Header Container (breaks out of padding using negative margin) */
-    div[data-testid="stVerticalBlock"]:has(> div.element-container span#sticky-header) {
-        position: sticky !important;
-        top: 0 !important;
-        background: white !important;
-        z-index: 100 !important;
-        margin-left: -1.5rem !important;
-        margin-right: -1.5rem !important;
-        padding: 1.5rem 1.5rem 0.5rem 1.5rem !important;
-        border-bottom: 1px solid #E2E8F0 !important;
-        margin-bottom: 1rem !important;
-    }
-    
-    /* 4. Sticky Footer Container (breaks out of padding using negative margin) */
-    div[data-testid="stVerticalBlock"]:has(> div.element-container span#sticky-footer) {
-        position: sticky !important;
-        bottom: 0 !important;
-        background: white !important;
-        z-index: 100 !important;
-        margin-left: -1.5rem !important;
-        margin-right: -1.5rem !important;
-        padding: 1rem 1.5rem 1.5rem 1.5rem !important;
-        border-top: 1px solid #E2E8F0 !important;
-        margin-top: auto !important; /* Pushes footer to bottom if content is small */
-    }
-    </style>
-    <div class="drawer-overlay"></div>
-    """, unsafe_allow_html=True)
-    
-    # Render the container without `border=True` to ensure we don't get trapped by stVerticalBlockBorderWrapper
+    # Always render the outer container so Streamlit's DOM reconciler never
+    # shifts subsequent elements (e.g. the floating cart button) after a
+    # close event.  Visibility is controlled entirely by CSS via the two
+    # sentinel span IDs: #cart-drawer-open (panel visible) and
+    # #cart-drawer-closed (panel hidden / zero size).
     with st.container():
-        st.markdown('<span id="cart-drawer-target"></span>', unsafe_allow_html=True)
-        
+        if not is_open:
+            # Invisible zero-size placeholder — keeps DOM position stable.
+            st.markdown(
+                '<span id="cart-drawer-closed" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            return
+
+        # --- OPEN STATE ---
+        st.markdown(
+            '<span id="cart-drawer-open" style="display:none;"></span>',
+            unsafe_allow_html=True,
+        )
+
         # Drawer Header (Sticky)
         with st.container():
             st.markdown('<span id="sticky-header"></span>', unsafe_allow_html=True)
             d_col1, d_col2 = st.columns([4, 1])
             with d_col1:
-                st.markdown(f"<h3 style='margin:0;'>{icon('bag')} Your Cart <span style='color:#64748B; font-size:1.1rem;'>({get_cart_count()})</span></h3>", unsafe_allow_html=True)
+                st.markdown(
+                    f"<h3 style='margin:0;'>{icon('bag')} Your Cart "
+                    f"<span style='color:#64748B; font-size:1.1rem;'>"
+                    f"({get_cart_count()})</span></h3>",
+                    unsafe_allow_html=True,
+                )
             with d_col2:
-                if st.button("", key="close_drawer_btn", use_container_width=True, icon=":material/close:", help="Close Cart"):
+                if st.button(
+                    "",
+                    key="close_drawer_btn",
+                    use_container_width=True,
+                    icon=":material/close:",
+                    help="Close Cart",
+                ):
                     st.session_state.show_cart_drawer = False
                     st.rerun()
-                
+
         # Drawer Content: route based on state
         if st.session_state.order_placed:
             render_order_confirmation()
@@ -643,6 +774,7 @@ def render_drawer():
             render_budget_dialog()
         else:
             render_cart_panel(in_drawer=True, show_actions=True)
+
 
 
 def render_budget_progress_bar(budget_status, budget):
@@ -905,39 +1037,51 @@ def render_budget_dialog():
 
     st.markdown("<p style='font-weight: 700; font-size: 1.1rem; color: var(--text-main); margin-bottom: 0.8rem;'>What would you like to do?</p>", unsafe_allow_html=True)
 
+    col1, col2 = st.columns(2)
+    with col1:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="text-align: center; padding: 0.5rem 0;">
+                <div style="margin-bottom: 0.4rem;">{icon('wallet', 26)}</div>
+                <div style="font-weight: 700; font-size: 1rem; color: var(--text-main); margin-bottom: 0.3rem;">Continue Anyway</div>
+            </div>
+            """, unsafe_allow_html=True)
+            if st.button("Go Over Budget", key="dlg_go_over", use_container_width=True, icon=":material/warning:"):
+                # Record acceptance — Place Order button will do the actual submission
+                st.session_state.customer_accepted_overbudget = True
+                st.session_state.budget_confirmed = True
+                st.session_state.budget_confirmed_cart_hash = _cart_hash()
+                st.session_state.show_budget_dialog = False
+                st.session_state.show_alternatives = False
+                st.rerun()
+
+    with col2:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="text-align: center; padding: 0.5rem 0;">
+                <div style="margin-bottom: 0.4rem;">{icon('sparkles', 26)}</div>
+                <div style="font-weight: 700; font-size: 1rem; color: var(--text-main); margin-bottom: 0.3rem;">Find Alternatives</div>
+            </div>
+            """, unsafe_allow_html=True)
+            if st.button("Show Alternatives", key="dlg_find_alt", type="primary", use_container_width=True, icon=":material/search:"):
+                alternatives = generate_alternative_suggestions(st.session_state.cart, budget)
+                st.session_state.alternatives = alternatives
+                st.session_state.show_alternatives = True
+                st.rerun()
+
+    st.write("")
+    # Place Order is the final action — render it here so it's always accessible
     with st.container():
         st.markdown('<span id="sticky-footer"></span>', unsafe_allow_html=True)
-        col1, col2 = st.columns(2)
-        with col1:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="text-align: center; padding: 0.5rem 0;">
-                    <div style="margin-bottom: 0.4rem;">{icon('wallet', 26)}</div>
-                    <div style="font-weight: 700; font-size: 1rem; color: var(--text-main); margin-bottom: 0.3rem;">Continue Anyway</div>
-                </div>
-                """, unsafe_allow_html=True)
-                if st.button("Go Over Budget", key="dlg_go_over", use_container_width=True, icon=":material/warning:"):
-                    place_order(st.session_state.table_id, budget, True, True)
-                    st.rerun()
-    
-        with col2:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="text-align: center; padding: 0.5rem 0;">
-                    <div style="margin-bottom: 0.4rem;">{icon('sparkles', 26)}</div>
-                    <div style="font-weight: 700; font-size: 1rem; color: var(--text-main); margin-bottom: 0.3rem;">Find Alternatives</div>
-                </div>
-                """, unsafe_allow_html=True)
-                if st.button("Show Alternatives", key="dlg_find_alt", type="primary", use_container_width=True, icon=":material/search:"):
-                    alternatives = generate_alternative_suggestions(st.session_state.cart, budget)
-                    st.session_state.alternatives = alternatives
-                    st.session_state.show_alternatives = True
-                    st.rerun()
-    
-        st.write("")
-        if st.button("Back to Cart", key="dlg_back_to_cart", use_container_width=True, icon=":material/arrow_back:"):
-            st.session_state.show_budget_dialog = False
-            st.rerun()
+        col_a, col_b = st.columns(2)
+        with col_a:
+            if st.button("Back to Cart", key="dlg_back_to_cart", use_container_width=True, icon=":material/arrow_back:"):
+                st.session_state.show_budget_dialog = False
+                st.rerun()
+        with col_b:
+            if st.button("Place Order", key="dlg_place_order", type="primary", use_container_width=True, icon=":material/check_circle:"):
+                handle_proceed_to_order()
+                st.rerun()
 
 
 # ============================================================
@@ -964,7 +1108,12 @@ def render_alternatives():
         col1, col2 = st.columns(2)
         with col1:
             if st.button("Go Over Budget", key="noalt_go_over", use_container_width=True, icon=":material/warning:"):
-                place_order(st.session_state.table_id, budget, True, True)
+                # Accept over-budget; Place Order completes the submission
+                st.session_state.customer_accepted_overbudget = True
+                st.session_state.budget_confirmed = True
+                st.session_state.budget_confirmed_cart_hash = _cart_hash()
+                st.session_state.show_alternatives = False
+                st.session_state.show_budget_dialog = False
                 st.rerun()
         with col2:
             if st.button("Edit Cart", key="noalt_edit_cart", use_container_width=True, icon=":material/edit:"):
@@ -1013,13 +1162,15 @@ def render_alternatives():
                 s['alternative_id'], s['alternative_name'], s['alternative_price']
             )
             st.session_state.cart = new_cart
+            # Applying a swap changes the cart → invalidate previous confirmation
+            _invalidate_budget_confirmation()
             st.session_state.show_alternatives = False
             st.session_state.show_budget_dialog = False
-            st.success(f"Replaced with {s['alternative_name']}!")
+            st.success(f"Replaced with {s['alternative_name']}! Please confirm budget again.")
             st.rerun()
 
     st.write("")
-    
+
     with st.container():
         st.markdown('<span id="sticky-footer"></span>', unsafe_allow_html=True)
         # Bottom action buttons — responsive 2-col layout
@@ -1031,15 +1182,18 @@ def render_alternatives():
                 st.rerun()
         with col2:
             if st.button("Go Over Budget", key="alt_go_over", use_container_width=True, icon=":material/warning:"):
-                place_order(st.session_state.table_id, budget, True, True)
+                # Accept over-budget; Place Order completes the submission
+                st.session_state.customer_accepted_overbudget = True
+                st.session_state.budget_confirmed = True
+                st.session_state.budget_confirmed_cart_hash = _cart_hash()
+                st.session_state.show_alternatives = False
+                st.session_state.show_budget_dialog = False
                 st.rerun()
-    
-        budget_now = check_budget_status(st.session_state.cart, budget)
-        if not budget_now['is_over_budget']:
-            st.write("")
-            if st.button("Confirm Order", key="alt_confirm", type="primary", use_container_width=True, icon=":material/check_circle:"):
-                place_order(st.session_state.table_id, budget, False, False)
-                st.rerun()
+
+        st.write("")
+        if st.button("Place Order", key="alt_place_order", type="primary", use_container_width=True, icon=":material/check_circle:"):
+            handle_proceed_to_order()
+            st.rerun()
 
 
 # ============================================================
@@ -1101,6 +1255,14 @@ def render_order_confirmation():
             st.rerun()
     with col2:
         st.button("Waiting...", key="confirm_waiting", disabled=True, use_container_width=True, icon=":material/hourglass_empty:")
+
+    col3, col4 = st.columns(2)
+    with col3:
+        if st.button("Call for Waiter", key="confirm_call_waiter", use_container_width=True, icon=":material/notifications:"):
+            pass
+    with col4:
+        if st.button("Cancel Order", key="confirm_cancel_order", use_container_width=True, icon=":material/cancel:"):
+            pass
 
 
 # ============================================================
