@@ -17,6 +17,16 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Streamlit Cloud support: populate os.environ from st.secrets if available
+try:
+    import streamlit as st
+    if hasattr(st, "secrets"):
+        for key, val in st.secrets.items():
+            if isinstance(val, (str, int, float, bool)):
+                os.environ.setdefault(key, str(val))
+except Exception:
+    pass
+
 class DatabaseConnection:
     """Manages PostgreSQL connections using connection pooling"""
     
