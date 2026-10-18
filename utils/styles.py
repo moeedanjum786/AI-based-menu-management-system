@@ -58,6 +58,28 @@ def load_custom_css():
     @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0,0&display=swap');
 
     /* ============================================================
+       HIDE STREAMLIT BRANDING / BADGES / FOOTER
+    ============================================================ */
+    footer,
+    footer:empty,
+    #MainMenu,
+    header[data-testid="stHeader"],
+    .viewerBadge_container__1QSob,
+    .viewerBadge_link__1S137,
+    [data-testid="stStatusWidget"],
+    div[class*="viewerBadge_container"],
+    div[class*="ProfileBadge"],
+    div[class*="StatusWidget"],
+    div[data-testid="stDecoration"] {
+        display: none !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
+        height: 0 !important;
+        width: 0 !important;
+        pointer-events: none !important;
+    }
+
+    /* ============================================================
        FORCE LIGHT MODE — tell browser/renderer this page is
        light-only so Android Chrome & iOS Safari never apply
        their automatic dark-mode colour transformation.
