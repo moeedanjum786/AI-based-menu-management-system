@@ -58,28 +58,6 @@ def load_custom_css():
     @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0,0&display=swap');
 
     /* ============================================================
-       HIDE STREAMLIT BRANDING / BADGES / FOOTER
-    ============================================================ */
-    footer,
-    footer:empty,
-    #MainMenu,
-    header[data-testid="stHeader"],
-    .viewerBadge_container__1QSob,
-    .viewerBadge_link__1S137,
-    [data-testid="stStatusWidget"],
-    div[class*="viewerBadge_container"],
-    div[class*="ProfileBadge"],
-    div[class*="StatusWidget"],
-    div[data-testid="stDecoration"] {
-        display: none !important;
-        visibility: hidden !important;
-        opacity: 0 !important;
-        height: 0 !important;
-        width: 0 !important;
-        pointer-events: none !important;
-    }
-
-    /* ============================================================
        FORCE LIGHT MODE — tell browser/renderer this page is
        light-only so Android Chrome & iOS Safari never apply
        their automatic dark-mode colour transformation.
@@ -280,7 +258,7 @@ def load_custom_css():
         align-items: center;
         gap: 0.6rem;
         min-width: 0;
-        flex: 1;
+        flex-shrink: 0;
     }
 
     .app-header-brand h1 {
@@ -843,16 +821,35 @@ def load_custom_css():
 
     @media screen and (max-width: 480px) {
         .app-header {
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
+            padding: 0.7rem 0.75rem;
+            gap: 0.5rem;
         }
 
         .app-header-brand {
-            flex: 1 1 100%;
+            flex-shrink: 0;
+        }
+
+        .brand-logo {
+            width: 54px;
+            height: 50px;
+        }
+
+        .app-header-tagline {
+            flex: 1;
+            min-width: 0;
+            padding: 0 0.3rem;
+        }
+
+        .tagline-line1,
+        .tagline-line2 {
+            font-size: clamp(0.72rem, 3.8vw, 0.95rem) !important;
+            white-space: nowrap;
         }
 
         .app-header-right {
-            width: 100%;
-            justify-content: flex-end;
+            flex-shrink: 0;
+            gap: 0.4rem;
         }
 
         .stButton > button {
@@ -1139,8 +1136,8 @@ def load_custom_css():
         /* ---- Broad heading / text — exclude app-header brand elements ---- */
         h1, h2, h3, h4, h5, h6,
         [data-testid="stMarkdownContainer"] p,
-        [data-testid="stMarkdownContainer"] span:not(.app-header-badge):not(.table-pill),
-        [data-testid="stMarkdownContainer"] div,
+        [data-testid="stMarkdownContainer"] span:not(.app-header-badge):not(.table-pill):not(.tagline-line1):not(.tagline-line2),
+        [data-testid="stMarkdownContainer"] div:not(.app-header-tagline),
         [data-testid="stMarkdownContainer"] strong,
         [data-testid="stMarkdownContainer"] li,
         [data-testid="stWidgetLabel"] p,
@@ -1161,6 +1158,16 @@ def load_custom_css():
         .app-header .table-pill .icon-label,
         .app-header .table-pill .icon-label * {
             color: #0B3F35 !important;
+        }
+        /* ---- Tagline colours — must override broad span rule above ---- */
+        .app-header .tagline-line1,
+        .app-header-tagline .tagline-line1 {
+            color: #ffffff !important;
+        }
+        .app-header .tagline-line2,
+        .app-header-tagline .tagline-line2 {
+            color: #E8A020 !important;
+            border-bottom-color: #E8A020 !important;
         }
 
         /* ---- Stat strip cards ---- */
@@ -1189,7 +1196,24 @@ def load_custom_css():
         }
     }
 
+
+    /* ============================================================
+       TAGLINE COLOURS — global, covers both light and dark themes
+    ============================================================ */
+    .app-header .tagline-line1,
+    .app-header-tagline .tagline-line1,
+    [data-testid="stMarkdownContainer"] .tagline-line1 {
+        color: #ffffff !important;
+    }
+    .app-header .tagline-line2,
+    .app-header-tagline .tagline-line2,
+    [data-testid="stMarkdownContainer"] .tagline-line2 {
+        color: #E8A020 !important;
+        border-bottom-color: #E8A020 !important;
+    }
+
     [data-testid="stMarkdownContainer"] .bill-card {
+
         background: #FFFFFF !important;
         border: 1px solid var(--border-light);
         color: var(--text-main) !important;

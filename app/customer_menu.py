@@ -392,11 +392,45 @@ def render_app_header(table_info):
         <div class="app-header-brand">
             <img class="brand-logo" src="{logo_uri}" alt="SmartDine" />
         </div>
+        <div class="app-header-tagline">
+            <span class="tagline-line1">Dine Smarter.</span>
+            <span class="tagline-line2">Serve Better.</span>
+        </div>
         <div class="app-header-right">
             <span class="app-header-badge"><span class="icon-label">{icon('users', 14)} {table_info['seating_capacity']}</span></span>
             <span class="table-pill"><span class="icon-label">{icon('pin', 14)} {table_info['table_number']}</span></span>
         </div>
     </div>
+    <style>
+    .app-header-tagline {{
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 0 0.6rem;
+        min-width: 0;
+    }}
+    .tagline-line1 {{
+        display: block;
+        font-family: 'Outfit', sans-serif;
+        font-size: clamp(0.9rem, 3.5vw, 1.25rem);
+        font-weight: 700;
+        color: #ffffff;
+        line-height: 1.25;
+        white-space: nowrap;
+    }}
+    .tagline-line2 {{
+        display: inline-block;
+        font-family: 'Outfit', sans-serif;
+        font-size: clamp(0.9rem, 3.5vw, 1.25rem);
+        font-weight: 800;
+        color: #E8A020;
+        line-height: 1.25;
+        white-space: nowrap;
+        border-bottom: 2.5px solid #E8A020;
+        padding-bottom: 1px;
+    }}
+    </style>
     """, unsafe_allow_html=True)
 
 
@@ -840,7 +874,10 @@ def render_menu_item_card(item, col, context):
             image_source = get_item_image_source(item)
 
             if image_source:
-                st.image(image_source, use_container_width=True)
+                try:
+                    st.image(image_source, use_container_width=True)
+                except Exception:
+                    st.markdown(f'<div class="menu-image-placeholder">{icon("utensils", 34)}</div>', unsafe_allow_html=True)
             else:
                 st.markdown(f'<div class="menu-image-placeholder">{icon("utensils", 34)}</div>', unsafe_allow_html=True)
 
@@ -909,7 +946,9 @@ def render_menu():
             st.rerun()
 
     tab_labels = ["All"] + [c['cuisine_name'] for c in cuisines]
-    tabs = st.tabs(tab_labels)
+    selected_cuisine_pref = st.session_state.get('selected_cuisine', 'All Cuisines')
+    default_tab = selected_cuisine_pref if selected_cuisine_pref in tab_labels else "All"
+    tabs = st.tabs(tab_labels, default=default_tab)
 
     # ---- "All" tab: context = "all" ----
     with tabs[0]:
