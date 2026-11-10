@@ -1,0 +1,12 @@
+# Netlify configuration for SmartDine Customer Frontend
+
+[build]
+  base = "frontend/customer"
+  publish = "dist"
+  command = "npm run build"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
