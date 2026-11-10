@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Star, Send } from 'lucide-react';
 import { Header } from '../components/Header';
-import { submitReview } from '../services/api';
+import { useToast } from '../context/ToastContext';
+import { submitReview, getOrder } from '../services/api';
 
 interface RateMealScreenProps {
   orderId: number;
@@ -20,43 +21,67 @@ interface DishFeedback {
   availableTags: string[];
 }
 
+function getAvailableTagsForDish(name: string): string[] {
+  const n = name.toLowerCase();
+  if (n.includes('margarita') || n.includes('juice') || n.includes('soda') || n.includes('water') || n.includes('coffee') || n.includes('drink')) {
+    return ['Refreshing', 'Chilled', 'Balanced Sweetness', 'Great Taste'];
+  }
+  if (n.includes('brownie') || n.includes('kheer') || n.includes('jamun') || n.includes('ice cream')) {
+    return ['Rich & Sweet', 'Freshly Prepared', 'Perfect Texture', 'Delicious'];
+  }
+  if (n.includes('naan') || n.includes('roti') || n.includes('bread')) {
+    return ['Crispy', 'Buttery', 'Freshly Baked', 'Warm & Soft'];
+  }
+  if (n.includes('burger') || n.includes('fries') || n.includes('nugget') || n.includes('sandwich')) {
+    return ['Crispy', 'Juicy', 'Well Seasoned', 'Great Value'];
+  }
+  return ['Flavourful', 'Perfect Spice', 'Tender Meat', 'Freshly Prepared'];
+}
+
 export const RateMealScreen: React.FC<RateMealScreenProps> = ({
   orderId,
   onReviewSubmitted,
   onSkip,
 }) => {
-  const [dishFeedbacks, setDishFeedbacks] = useState<DishFeedback[]>([
-    {
-      itemId: 1,
-      name: 'Chicken Karahi',
-      badge: 'Chef Signature Desi',
-      imageUrl: '/menu_items/chicken-karahi.jpg',
-      rating: 5,
-      selectedTags: ['Flavourful', 'Tender Meat'],
-      comment: 'The chicken was tasty and tender, perfect spice balance with hot garlic naan!',
-      availableTags: ['Flavourful', 'Perfect Spice', 'Tender Meat', 'Slightly Oily'],
-    },
-    {
-      itemId: 3,
-      name: 'Garlic Naan',
-      badge: 'Tandoor Special',
-      imageUrl: '/menu_items/garlic-naan.jpg',
-      rating: 5,
-      selectedTags: ['Crispy', 'Buttery', 'Freshly Baked'],
-      comment: '',
-      availableTags: ['Crispy', 'Buttery', 'Freshly Baked'],
-    },
-    {
-      itemId: 4,
-      name: 'Mint Margarita',
-      badge: 'Cold Beverage',
-      imageUrl: '/menu_items/mint-margarita.jpg',
-      rating: 4,
-      selectedTags: ['Refreshing', 'Chilled'],
-      comment: '',
-      availableTags: ['Refreshing', 'Chilled', 'Balanced Sweetness'],
-    },
-  ]);
+  const toast = useToast();
+  const [dishFeedbacks, setDishFeedbacks] = useState<DishFeedback[]>([]);
+  const [, setLoading] = useState<boolean>(true);
+
+  useEffect(() => {
+    let isMounted = true;
+    getOrder(orderId)
+      .then((order) => {
+        if (!isMounted) return;
+        if (order && order.items && order.items.length > 0) {
+          const feedbacks: DishFeedback[] = order.items.map((item) => {
+            const slug = item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+            return {
+              itemId: item.itemId,
+              name: item.name,
+              badge: 'Ordered Dish',
+              imageUrl: `/menu_items/${slug}.jpg`,
+              rating: 5,
+              selectedTags: [],
+              comment: '',
+              availableTags: getAvailableTagsForDish(item.name),
+            };
+          });
+          setDishFeedbacks(feedbacks);
+        } else {
+          setDishFeedbacks([]);
+        }
+      })
+      .catch((err) => {
+        console.error('Error fetching order dishes for review:', err);
+      })
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [orderId]);
 
   const [serviceRating, setServiceRating] = useState<number>(5);
   const [selectedTip, setSelectedTip] = useState<number | 'custom'>(200); // PKR 200 default
@@ -108,7 +133,7 @@ export const RateMealScreen: React.FC<RateMealScreenProps> = ({
         tipAmount: tipValue,
       });
     } catch (e) {
-      alert('Error submitting reviews. Please try again.');
+      toast.error('Error submitting reviews. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -180,7 +205,7 @@ export const RateMealScreen: React.FC<RateMealScreenProps> = ({
                     {df.badge}
                   </span>
                   <h3 className="text-sm font-bold font-heading text-tertiary">{df.name}</h3>
-                  <div className="text-[11px] text-tertiary/50">Rich hand-ground spices & ginger</div>
+                  <div className="text-[11px] text-tertiary/50">Ordered dish from your meal</div>
                 </div>
               </div>
 

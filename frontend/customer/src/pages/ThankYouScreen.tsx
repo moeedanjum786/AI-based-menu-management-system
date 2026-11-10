@@ -1,6 +1,7 @@
 import React from 'react';
 import { Star, CheckCircle2, Download, Award } from 'lucide-react';
 import { Header } from '../components/Header';
+import { useToast } from '../context/ToastContext';
 import { formatPKR } from '../utils/formatters';
 
 interface ThankYouScreenProps {
@@ -14,6 +15,7 @@ export const ThankYouScreen: React.FC<ThankYouScreenProps> = ({
   onBackToMenu,
   onViewTopDishes,
 }) => {
+  const toast = useToast();
   const reviews = feedbackData?.dishes || [
     {
       name: 'Chicken Karahi',
@@ -169,7 +171,7 @@ export const ThankYouScreen: React.FC<ThankYouScreenProps> = ({
           </button>
 
           <button
-            onClick={() => alert('Downloading official digital e-receipt invoice...')}
+            onClick={() => toast.info('Downloading official digital e-receipt invoice...')}
             className="w-full flex items-center justify-center gap-1.5 text-xs font-bold text-tertiary/70 hover:text-primary py-2 underline"
           >
             <Download className="w-3.5 h-3.5" />

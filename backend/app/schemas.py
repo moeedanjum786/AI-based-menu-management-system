@@ -6,7 +6,7 @@ class RestaurantResponse(BaseModel):
     name: str
     tagline: Optional[str] = None
     logoUrl: Optional[str] = "/branding/logo.png"
-    taxRate: float = 0.16
+    taxRate: float = 0.18
     serviceChargeRate: float = 0.05
 
 class TableResponse(BaseModel):

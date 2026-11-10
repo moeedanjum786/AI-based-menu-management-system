@@ -91,10 +91,36 @@ function cartReducer(state: CartState, action: CartAction): CartState {
       };
     case 'REPLACE_ITEM': {
       const { oldItemId, newItem } = action.payload;
+      const targetOldId = Number(oldItemId);
+      const targetNewId = Number(newItem.id);
+
+      const oldItemEntry = state.items.find((ci) => Number(ci.item.id) === targetOldId);
+      if (!oldItemEntry) return state;
+
+      const qty = oldItemEntry.quantity;
+      const existingSameItemIndex = state.items.findIndex(
+        (ci) => Number(ci.item.id) === targetNewId && Number(ci.item.id) !== targetOldId
+      );
+
+      if (existingSameItemIndex > -1) {
+        // The alternative dish is already in the cart: combine quantities and remove old item
+        return {
+          ...state,
+          items: state.items
+            .filter((ci) => Number(ci.item.id) !== targetOldId)
+            .map((ci, idx) =>
+              idx === existingSameItemIndex
+                ? { ...ci, quantity: ci.quantity + qty }
+                : ci
+            ),
+        };
+      }
+
+      // Replace old dish with new swapped dish
       return {
         ...state,
         items: state.items.map((ci) =>
-          ci.item.id === oldItemId
+          Number(ci.item.id) === targetOldId
             ? { ...ci, item: newItem }
             : ci
         ),

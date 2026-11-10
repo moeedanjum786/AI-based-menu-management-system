@@ -12,14 +12,18 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({
-  title = "SmartDine",
-  subtitle = "The Royal Mughal Court",
+  title,
+  subtitle,
   showBack = false,
   onBack,
   showTableBadge = true,
   rightAction = 'profile',
 }) => {
-  const { table, triggerCallServer, callServerStatus } = useTable();
+  const { table, restaurant, triggerCallServer, callServerStatus } = useTable();
+
+  // Highlight the Restaurant Name prominently as primary, and SmartDine clearly as platform
+  const displayRestaurantName = title || restaurant?.name || "The Royal Mughal Court";
+  const displayPlatformTag = subtitle || `Powered by ${restaurant?.platformName || 'SmartDine'} · Dine Digital`;
 
   return (
     <header className="sticky top-0 z-40 bg-[#FFFDF6]/95 backdrop-blur-md px-4 py-3 border-b border-[#F2EDE4]/80">
@@ -36,12 +40,13 @@ export const Header: React.FC<HeaderProps> = ({
           )}
 
           <div>
-            <div className="text-[11px] font-bold tracking-wider text-secondary uppercase flex items-center gap-1.5">
-              <span>{subtitle}</span>
-            </div>
-            <h1 className="text-xl font-bold font-heading text-primary leading-tight">
-              {title}
+            <h1 className="text-lg font-extrabold font-heading text-primary leading-tight tracking-tight">
+              {displayRestaurantName}
             </h1>
+            <div className="text-[10px] font-bold tracking-wider text-secondary uppercase flex items-center gap-1.5 mt-0.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-secondary inline-block"></span>
+              <span>{displayPlatformTag}</span>
+            </div>
           </div>
         </div>
 

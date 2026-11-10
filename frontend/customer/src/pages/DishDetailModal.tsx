@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Star, Clock, Users, ThumbsUp, Plus, Minus, Flame, ShieldCheck, Wheat } from 'lucide-react';
 import { Header } from '../components/Header';
 import type { MenuItem } from '../types';
 import { formatPKR } from '../utils/formatters';
 import { useCart } from '../context/CartContext';
+import { useTable } from '../context/TableContext';
 
 interface DishDetailModalProps {
   dish: MenuItem;
@@ -18,6 +19,12 @@ export const DishDetailModal: React.FC<DishDetailModalProps> = ({
 }) => {
   const [quantity, setQuantity] = useState<number>(1);
   const { addItem } = useCart();
+  const { restaurant } = useTable();
+
+  // Scroll to the top when opening dish details
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [dish.id]);
 
   const handleAddToCart = () => {
     addItem(dish, quantity);
@@ -25,16 +32,21 @@ export const DishDetailModal: React.FC<DishDetailModalProps> = ({
   };
 
   const breakdown = dish.ratingBreakdown || {
-    stars5: 78,
-    stars4: 14,
-    stars3: 5,
+    stars5: 75,
+    stars4: 15,
+    stars3: 6,
     stars2: 2,
-    stars1: 1,
+    stars1: 2,
   };
 
   return (
     <div className="min-h-screen bg-[#FFFDF6] pb-28">
-      <Header title="Dish Details" showBack onBack={onClose} />
+      <Header
+        title={dish.name}
+        subtitle={`${restaurant?.name || 'The Royal Mughal Court'} · Powered by ${restaurant?.platformName || 'SmartDine'}`}
+        showBack
+        onBack={onClose}
+      />
 
       <main className="max-w-md mx-auto">
         {/* Hero Media Banner */}
@@ -47,18 +59,25 @@ export const DishDetailModal: React.FC<DishDetailModalProps> = ({
               (e.target as HTMLImageElement).src = '/branding/logo.png';
             }}
           />
-          <div className="absolute top-3 left-3 flex gap-2">
-            <span className="px-3 py-1 rounded-full bg-white/90 backdrop-blur-sm text-[11px] font-bold text-tertiary shadow-sm flex items-center gap-1">
-              🍴 {dish.category} Speciality
-            </span>
-            <span className="px-3 py-1 rounded-full bg-secondary text-[11px] font-extrabold text-primary-950 shadow-sm flex items-center gap-1">
-              ⭐ Chef Signature
-            </span>
-          </div>
-
-          <div className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-sm text-[11px] font-medium text-white flex items-center gap-1">
-            📷 Authentic Cast Wok
-          </div>
+          {(dish.isChefChoice || dish.isTopPick || dish.badgeLabel) && (
+            <div className="absolute top-3 left-3 flex gap-2">
+              {dish.isChefChoice && (
+                <span className="px-3 py-1 rounded-full bg-secondary text-[11px] font-extrabold text-primary-950 shadow-sm flex items-center gap-1">
+                  ⭐ Chef Signature
+                </span>
+              )}
+              {dish.isTopPick && (
+                <span className="px-3 py-1 rounded-full bg-amber-400 text-[11px] font-extrabold text-amber-950 shadow-sm flex items-center gap-1">
+                  🔥 Best Seller
+                </span>
+              )}
+              {!dish.isChefChoice && !dish.isTopPick && dish.badgeLabel && (
+                <span className="px-3 py-1 rounded-full bg-secondary text-[11px] font-extrabold text-primary-950 shadow-sm flex items-center gap-1">
+                  ⭐ {dish.badgeLabel}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Content Card */}
@@ -70,7 +89,7 @@ export const DishDetailModal: React.FC<DishDetailModalProps> = ({
                 {dish.name}
               </h1>
               <p className="text-xs text-tertiary/60 mt-0.5">
-                Heritage Cast Iron Culinary Special
+                {dish.category} Cuisine
               </p>
             </div>
             <div className="text-right">
@@ -112,22 +131,51 @@ export const DishDetailModal: React.FC<DishDetailModalProps> = ({
             </p>
           </div>
 
-          {/* Dietary Badges */}
+          {/* Dietary & Characteristic Badges */}
           <div className="mt-4 flex flex-wrap gap-2">
-            <span className="px-3 py-1.5 rounded-full bg-secondary-50 border border-secondary-200 text-xs font-semibold text-secondary-900 flex items-center gap-1.5">
-              <Flame className="w-3.5 h-3.5 text-secondary" />
-              <span>{dish.spiceLevel || 'Medium Spice'}</span>
-            </span>
+            {dish.spiceLevel && (
+              <span className="px-3 py-1.5 rounded-full bg-secondary-50 border border-secondary-200 text-xs font-semibold text-secondary-900 flex items-center gap-1.5">
+                <Flame className="w-3.5 h-3.5 text-secondary" />
+                <span>{dish.spiceLevel}</span>
+              </span>
+            )}
 
-            <span className="px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
-              <span>100% Halal Certified</span>
-            </span>
+            {dish.dietaryTags && dish.dietaryTags.length > 0 ? (
+              dish.dietaryTags.map((tag, idx) => {
+                const isHalal = tag.toLowerCase().includes('halal');
+                const isGluten = tag.toLowerCase().includes('gluten');
+                const isVeg = tag.toLowerCase().includes('veg');
 
-            <span className="px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900 flex items-center gap-1.5">
-              <Wheat className="w-3.5 h-3.5 text-amber-700" />
-              <span>Gluten-friendly Option</span>
-            </span>
+                let badgeStyle = "bg-surface-muted border-surface-border text-tertiary";
+                let icon = null;
+
+                if (isHalal) {
+                  badgeStyle = "bg-emerald-50 border-emerald-200 text-emerald-900";
+                  icon = <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />;
+                } else if (isGluten) {
+                  badgeStyle = "bg-amber-50 border-amber-200 text-amber-900";
+                  icon = <Wheat className="w-3.5 h-3.5 text-amber-700" />;
+                } else if (isVeg) {
+                  badgeStyle = "bg-emerald-50 border-emerald-200 text-emerald-900";
+                  icon = <span className="text-emerald-700 text-xs">🌱</span>;
+                }
+
+                return (
+                  <span
+                    key={idx}
+                    className={`px-3 py-1.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 ${badgeStyle}`}
+                  >
+                    {icon}
+                    <span>{tag}</span>
+                  </span>
+                );
+              })
+            ) : (
+              <span className="px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+                <span>Freshly Prepared</span>
+              </span>
+            )}
           </div>
 
           {/* Guest Sentiment Section */}

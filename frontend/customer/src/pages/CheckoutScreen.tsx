@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Clock, ShieldCheck, Wallet, Lock, Zap } from 'lucide-react';
+import { Clock, ShieldCheck, Wallet, Zap } from 'lucide-react';
 import { Header } from '../components/Header';
 import { useCart } from '../context/CartContext';
 import { useTable } from '../context/TableContext';
+import { useToast } from '../context/ToastContext';
 import { formatPKR } from '../utils/formatters';
 import { createOrder } from '../services/api';
 
@@ -25,27 +26,38 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
     grandTotal,
     isOverBudget,
     overBudgetDiff,
+    clearCart,
   } = useCart();
   const { table } = useTable();
+  const toast = useToast();
 
-  const [specialInstructions, setSpecialInstructions] = useState(
-    'Less spicy please, extra coriander garnish on Karahi.'
-  );
+  const [specialInstructions, setSpecialInstructions] = useState('');
   const [acknowledgedOverbudget, setAcknowledgedOverbudget] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleConfirmOrder = async () => {
     if (isOverBudget && !acknowledgedOverbudget) {
-      alert('Please acknowledge that your order exceeds the set dining budget.');
+      toast.warning('Please acknowledge that your order exceeds the set dining budget.');
       return;
     }
 
     setIsSubmitting(true);
     try {
+      // Build cart dictionary as expected by backend /api/orders: { [itemId]: { name, price, quantity } }
+      const cartDict: Record<number, { name: string; price: number; quantity: number }> = {};
+      items.forEach((ci) => {
+        cartDict[ci.item.id] = {
+          name: ci.item.name,
+          price: ci.item.price,
+          quantity: ci.quantity,
+        };
+      });
+
       const order = await createOrder({
-        tableId: table?.id || 7,
-        tableNumber: table?.tableNumber || '07',
-        items,
+        tableId: table?.id || 1,
+        tableNumber: table?.tableNumber || '01',
+        cart: cartDict,
+        budget: budgetAmount,
         budgetMode,
         budgetAmount,
         subtotal,
@@ -53,12 +65,15 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
         taxAmount,
         grandTotal,
         isOverBudget,
+        budgetExceeded: isOverBudget,
         customerAcceptedOverbudget: acknowledgedOverbudget,
         specialInstructions,
       });
+      toast.success('Order placed successfully! Transmitting to kitchen...');
+      clearCart();
       onOrderConfirmed(order.id);
     } catch (e) {
-      alert('Error creating order. Please try again.');
+      toast.error('Error creating order. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -157,8 +172,16 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
               <span className="font-semibold text-tertiary">{formatPKR(subtotal)}</span>
             </div>
             <div className="flex justify-between text-tertiary/70">
+              <span>Tax (18%)</span>
+              <span className="font-semibold text-tertiary">{formatPKR(taxAmount)}</span>
+            </div>
+            <div className="flex justify-between text-tertiary/70">
+              <span>Service Charge (5%)</span>
+              <span className="font-semibold text-tertiary">{formatPKR(serviceCharge)}</span>
+            </div>
+            <div className="flex justify-between text-tertiary/70 font-medium text-[11px] text-emerald-800">
               <span>Service & GST included ✓</span>
-              <span className="font-semibold text-tertiary">PKR 0</span>
+              <span className="font-bold">{formatPKR(taxAmount + serviceCharge)}</span>
             </div>
             <div className="pt-2 border-t border-surface-border flex justify-between items-baseline">
               <div>
@@ -170,7 +193,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
                 </span>
               </div>
               <span className="text-xl font-black font-heading text-primary">
-                {formatPKR(subtotal)}
+                {formatPKR(grandTotal)}
               </span>
             </div>
           </div>
@@ -239,11 +262,6 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
             </div>
           </div>
         )}
-
-        <div className="mt-4 flex items-center justify-center gap-1.5 text-xs text-tertiary/60">
-          <Lock className="w-3.5 h-3.5 text-secondary" />
-          <span>Order transmits directly to Head Chef Hamza's KDS screen</span>
-        </div>
       </main>
 
       {/* Sticky Bottom Confirm Order Button */}
@@ -255,7 +273,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
             className="w-full py-4 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-50 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-elevated active:scale-[0.98] transition-all min-h-touch"
           >
             <Zap className="w-4 h-4 text-secondary fill-secondary" />
-            <span>Confirm Order · {formatPKR(subtotal)}</span>
+            <span>Confirm Order · {formatPKR(grandTotal)}</span>
           </button>
 
           <button

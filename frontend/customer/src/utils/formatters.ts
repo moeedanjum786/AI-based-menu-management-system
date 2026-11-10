@@ -5,7 +5,7 @@ export function formatPKR(amount: number): string {
 
 export function calculateBilling(
   items: Array<{ item: { price: number }; quantity: number }>,
-  taxRate: number = 0.16, // 16% GST
+  taxRate: number = 0.18, // 18% GST
   serviceRate: number = 0.05 // 5% Service Charge
 ) {
   const subtotal = items.reduce((sum, item) => sum + item.item.price * item.quantity, 0);

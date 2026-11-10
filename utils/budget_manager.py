@@ -73,17 +73,21 @@ def clean_menu_item(item):
 
 def clean_cart(cart):
     """
-    Ensure all cart values are plain float.
+    Ensure all cart values are plain float and keys are standardized as int.
 
     Args:
         cart (dict): Cart dictionary
 
     Returns:
-        dict: Cart with all prices/quantities as float/int
+        dict: Cart with integer item_id keys and float/int values
     """
     cleaned = {}
     for item_id, item_data in cart.items():
-        cleaned[item_id] = {
+        try:
+            key = int(item_id)
+        except (ValueError, TypeError):
+            key = item_id
+        cleaned[key] = {
             'name':     item_data['name'],
             'price':    to_float(item_data['price']),
             'quantity': int(item_data['quantity'])
@@ -95,7 +99,7 @@ def clean_cart(cart):
 # TAX AND SERVICE CHARGE RATES
 # ============================================================
 
-TAX_RATE     = float(os.getenv('TAX_RATE', 16))     / 100.0
+TAX_RATE     = float(os.getenv('TAX_RATE', 18))     / 100.0
 SERVICE_RATE = float(os.getenv('SERVICE_CHARGE', 5)) / 100.0
 
 
@@ -266,25 +270,27 @@ def get_expensive_items_in_cart(cart):
 
 
 def find_alternatives_for_item(item_id, item_price,
-                                cuisine_id, budget_available):
+                                cuisine_id, budget_available,
+                                excluded_item_ids=None):
     """
     Find cheaper alternatives for a specific item.
 
     Search strategy:
-        1. Same cuisine first (relevant food type)
+        1. Exclusively from the same cuisine/category (e.g., BBQ for BBQ, Chinese for Chinese)
         2. Must cost LESS than current item
-        3. Must cost <= budget_available
-        4. Sorted by rating DESC (best first)
-        5. Fallback: search all cuisines if nothing found
+        3. Must cost <= budget_available (to keep cart within budget)
+        4. Excludes the original dish and any already selected dishes in cart
+        5. Ranked by existing dish ratings/reviews (highest rating first, then review count)
 
     Args:
-        item_id          (int):   Item to replace
-        item_price       (float): Price of current item
-        cuisine_id       (int):   Cuisine to search within
-        budget_available (float): Maximum price for alternative
+        item_id            (int):   Item to replace
+        item_price         (float): Price of current item
+        cuisine_id         (int):   Cuisine to search within
+        budget_available   (float): Maximum price for alternative
+        excluded_item_ids  (set/list/tuple): Dish IDs to exclude (already selected in cart)
 
     Returns:
-        list: Up to 3 alternative items (dicts with float prices)
+        list: Alternative items (dicts with float prices)
     """
     # Convert inputs to safe types
     item_id          = int(item_id)
@@ -292,7 +298,15 @@ def find_alternatives_for_item(item_id, item_price,
     cuisine_id       = int(cuisine_id)
     budget_available = to_float(budget_available)
 
-    # ---- Same cuisine ----
+    if excluded_item_ids is None:
+        excluded_set = {item_id}
+    else:
+        excluded_set = set(int(x) for x in excluded_item_ids)
+        excluded_set.add(item_id)
+
+    excluded_tuple = tuple(excluded_set)
+
+    # Strictly same cuisine, eligible budget, excluding original and already selected items
     query_same = """
         SELECT
             mi.item_id,
@@ -300,52 +314,26 @@ def find_alternatives_for_item(item_id, item_price,
             mi.description,
             mi.price,
             mi.current_rating,
+            mi.review_count,
             mi.is_best_seller,
             mi.is_featured,
             c.cuisine_name
         FROM menu_items mi
         JOIN cuisines c ON mi.cuisine_id = c.cuisine_id
         WHERE
-            mi.item_id      != %s
+            mi.item_id NOT IN %s
             AND mi.cuisine_id = %s
             AND mi.price      < %s
             AND mi.price      <= %s
             AND mi.is_available = TRUE
-        ORDER BY mi.current_rating DESC, mi.price DESC
-        LIMIT 3
+        ORDER BY mi.current_rating DESC, mi.review_count DESC, mi.item_id ASC
+        LIMIT 5
     """
 
     raw = execute_query_dict(
         query_same,
-        (item_id, cuisine_id, item_price, budget_available)
+        (excluded_tuple, cuisine_id, item_price, budget_available)
     )
-
-    # ---- Fallback: all cuisines ----
-    if not raw:
-        query_all = """
-            SELECT
-                mi.item_id,
-                mi.item_name,
-                mi.description,
-                mi.price,
-                mi.current_rating,
-                mi.is_best_seller,
-                mi.is_featured,
-                c.cuisine_name
-            FROM menu_items mi
-            JOIN cuisines c ON mi.cuisine_id = c.cuisine_id
-            WHERE
-                mi.item_id  != %s
-                AND mi.price  < %s
-                AND mi.price  <= %s
-                AND mi.is_available = TRUE
-            ORDER BY mi.current_rating DESC, mi.price DESC
-            LIMIT 3
-        """
-        raw = execute_query_dict(
-            query_all,
-            (item_id, item_price, budget_available)
-        )
 
     # ── Convert every numeric field to float right here ──
     return [clean_menu_item(row) for row in raw]
@@ -354,14 +342,19 @@ def find_alternatives_for_item(item_id, item_price,
 def generate_alternative_suggestions(cart, budget):
     """
     Generate a ranked list of swap suggestions that help the
-    customer stay within (or closer to) their budget.
+    customer stay within their budget.
 
     Algorithm:
-        1. Find how much over budget the order is.
-        2. Inspect the top-3 most expensive cart items.
-        3. For each, search for cheaper alternatives.
-        4. Calculate savings and new grand total per swap.
-        5. Sort: swaps that fit budget first, then by savings.
+        1. Clean cart and check if over budget.
+        2. Identify candidate items in cart to swap out.
+        3. For each candidate item, calculate the maximum unit price an alternative can have
+           such that the new cart grand total (inclusive of tax & service charge) <= budget.
+        4. Query the database for eligible dishes:
+           - Same food cuisine/category
+           - Price keeps cart total within remaining budget
+           - Highest-rated/reviewed first
+           - Exclude original dish and all other already selected items in the cart
+        5. Return suggestions with consistent frontend-friendly and backend-friendly field names.
 
     Args:
         cart   (dict):  Current cart
@@ -369,13 +362,13 @@ def generate_alternative_suggestions(cart, budget):
 
     Returns:
         list: Suggestion dicts, each containing:
-              replace_item_id / name / price / quantity
-              alternative_id / name / desc / price / rating / cuisine
-              savings_per_unit / total_savings
+              replace_item_id / replace_name / replace_item_name / replace_price / replace_quantity
+              alternative_id / alternative_name / alternative_desc / alternative_price / alternative_rating / alternative_cuisine
+              potential_saving / savings_per_unit / total_savings
               new_grand_total / fits_budget
     """
     budget = to_float(budget)
-    cart   = clean_cart(cart)           # ← ensure float prices
+    cart   = clean_cart(cart)           # ← ensure float prices and int keys
 
     budget_status = check_budget_status(cart, budget)
 
@@ -384,10 +377,14 @@ def generate_alternative_suggestions(cart, budget):
 
     suggestions      = []
     expensive_items  = get_expensive_items_in_cart(cart)
+    all_cart_item_ids = set(cart.keys())
+    multiplier       = 1.0 + TAX_RATE + SERVICE_RATE
+    max_subtotal     = budget / multiplier if multiplier > 0 else budget
 
-    for cart_item in expensive_items[:3]:
-        item_id    = cart_item['item_id']
-        item_price = to_float(cart_item['price'])  # definitely float now
+    for cart_item in expensive_items:
+        item_id    = int(cart_item['item_id'])
+        item_price = to_float(cart_item['price'])
+        qty        = int(cart_item['quantity'])
 
         # Get the cuisine for this item
         item_info = execute_query_dict(
@@ -399,37 +396,48 @@ def generate_alternative_suggestions(cart, budget):
 
         cuisine_id = int(item_info[0]['cuisine_id'])
 
-        # Max price the alternative can be so the swap saves money
-        # and keeps grand total <= budget (ideally)
-        over_by          = to_float(budget_status['over_by'])
-        qty              = int(cart_item['quantity'])
-        max_alt_price    = item_price - (over_by / qty)
+        # Subtotal of all other items currently in the cart
+        other_items_subtotal = sum(
+            to_float(d['price']) * int(d['quantity'])
+            for i, d in cart.items()
+            if int(i) != item_id
+        )
 
-        # Find alternatives (prices already float after clean_menu_item)
+        # Max allowed price per unit for the alternative to keep grand total <= budget
+        max_allowed_for_item = max_subtotal - other_items_subtotal
+        max_alt_price = max_allowed_for_item / qty if qty > 0 else 0.0
+
+        if max_alt_price <= 0:
+            continue
+
+        # Find alternatives within same category, excluding all items already in cart
         alternatives = find_alternatives_for_item(
-            item_id, item_price, cuisine_id, max_alt_price
+            item_id, item_price, cuisine_id, max_alt_price,
+            excluded_item_ids=all_cart_item_ids
         )
 
         for alt in alternatives:
-            alt_price = to_float(alt['price'])  # safe conversion
+            alt_price = to_float(alt['price'])
 
-            # ── All arithmetic is float ─ float now ──
             savings_per_unit = round(item_price - alt_price, 2)
             total_savings    = round(savings_per_unit * qty,   2)
 
             # New subtotal if we swap this item
-            new_subtotal = (
-                to_float(budget_status['subtotal'])
-                - to_float(cart_item['subtotal'])
-                + (alt_price * qty)
-            )
+            new_subtotal = other_items_subtotal + (alt_price * qty)
             new_totals      = calculate_grand_total(new_subtotal)
             new_grand_total = new_totals['grand_total']
             fits_budget     = new_grand_total <= budget
 
+            # Only include suggestions that fit the remaining budget
+            if not fits_budget:
+                continue
+
             suggestions.append({
+                # Identifiers & names supporting both conventions
                 'replace_item_id':    item_id,
+                'replace_name':       cart_item['name'],
                 'replace_item_name':  cart_item['name'],
+                'replace_price':      item_price,
                 'replace_item_price': item_price,
                 'replace_quantity':   qty,
 
@@ -437,19 +445,21 @@ def generate_alternative_suggestions(cart, budget):
                 'alternative_name':    alt['item_name'],
                 'alternative_desc':    alt.get('description', ''),
                 'alternative_price':   alt_price,
-                'alternative_rating':  to_float(alt['current_rating']),
+                'alternative_rating':  to_float(alt.get('current_rating', 0)),
                 'alternative_cuisine': alt.get('cuisine_name', ''),
+                'category':            alt.get('cuisine_name', ''),
                 'is_best_seller':      bool(alt.get('is_best_seller', False)),
 
                 'savings_per_unit': savings_per_unit,
                 'total_savings':    total_savings,
+                'potential_saving': total_savings,
                 'new_grand_total':  new_grand_total,
                 'fits_budget':      fits_budget
             })
 
-    # Swaps that fully fit budget first, then by highest savings
+    # Rank alternatives by rating DESC, review count / savings DESC
     suggestions.sort(
-        key=lambda x: (not x['fits_budget'], -x['total_savings'])
+        key=lambda x: (-x['alternative_rating'], -x['total_savings'])
     )
 
     return suggestions
@@ -460,31 +470,44 @@ def apply_alternative(cart, replace_item_id,
                        alternative_price):
     """
     Swap one cart item for a cheaper alternative.
+    Removes the old dish and adds the new swapped dish with the same quantity.
 
     Args:
         cart              (dict): Current cart
-        replace_item_id   (int):  Item to remove
-        alternative_id    (int):  Item to add
+        replace_item_id   (int/str):  Item to remove
+        alternative_id    (int/str):  Item to add
         alternative_name  (str):  Name of alternative
         alternative_price (float/Decimal): Price of alternative
 
     Returns:
-        dict: Updated cart (all prices as float)
+        dict: Updated cart (standardized int keys and float prices)
     """
-    new_cart          = clean_cart(dict(cart))   # float prices
+    new_cart = clean_cart(dict(cart))   # ensures int keys & float prices
+    try:
+        replace_id = int(replace_item_id)
+    except (ValueError, TypeError):
+        replace_id = replace_item_id
+
+    try:
+        alt_id = int(alternative_id)
+    except (ValueError, TypeError):
+        alt_id = alternative_id
+
     alternative_price = to_float(alternative_price)
 
-    if replace_item_id in new_cart:
-        quantity = new_cart[replace_item_id]['quantity']
-        del new_cart[replace_item_id]
+    if replace_id in new_cart:
+        quantity = new_cart[replace_id]['quantity']
+        del new_cart[replace_id]
 
-        if alternative_id in new_cart:
-            new_cart[alternative_id]['quantity'] += quantity
+        if alt_id in new_cart:
+            new_cart[alt_id]['quantity'] += quantity
         else:
-            new_cart[alternative_id] = {
+            new_cart[alt_id] = {
                 'name':     alternative_name,
                 'price':    alternative_price,
                 'quantity': quantity
             }
+
+    return new_cart
 
     return new_cart

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { TableProvider, useTable } from './context/TableContext';
 import { CartProvider, useCart } from './context/CartContext';
+import { ToastProvider, useToast } from './context/ToastContext';
 import { WelcomeScreen } from './pages/WelcomeScreen';
 import { InactiveQRScreen } from './pages/InactiveQRScreen';
 import { MenuHomeScreen } from './pages/MenuHomeScreen';
@@ -30,24 +31,52 @@ type AppView =
   | 'rankings';
 
 const MainCustomerFlow: React.FC = () => {
-  const [currentView, setCurrentView] = useState<AppView>('welcome');
+  // If a table_id URL param is present, QR scan detected — skip welcome screen
+  const hasTableInUrl = !!new URLSearchParams(window.location.search).get('table_id');
+  const [currentView, setCurrentView] = useState<AppView>(hasTableInUrl ? 'menu' : 'welcome');
   const [activeNavTab, setActiveNavTab] = useState<NavTab>('menu');
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [selectedDish, setSelectedDish] = useState<MenuItem | null>(null);
-  const [confirmedOrderId, setConfirmedOrderId] = useState<number>(1042);
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [topDishesTimeRange, setTopDishesTimeRange] = useState<'week' | 'month' | 'all'>('week');
+  const [previousView, setPreviousView] = useState<AppView>('menu');
+  const [confirmedOrderId, setConfirmedOrderId] = useState<number | null>(() => {
+    try {
+      const cached = sessionStorage.getItem('smartdine_active_order');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        return parsed?.id ?? null;
+      }
+    } catch {}
+    return null;
+  });
   const [feedbackSummary, setFeedbackSummary] = useState<any>(null);
   const [selectedCuisineId, setSelectedCuisineId] = useState<number | undefined>(undefined);
 
-  const { isValidTable, setTable, table } = useTable();
+  const { isValidTable, setTable, table, restaurant } = useTable();
   const { items: cartItems } = useCart();
+  const toast = useToast();
 
+  const navigateToView = (view: AppView) => {
+    setCurrentView(view);
+    if (view === 'menu') {
+      setActiveNavTab('menu');
+    } else if (view === 'rankings') {
+      setActiveNavTab('rankings');
+    } else if (view === 'order_tracking') {
+      setActiveNavTab('orders');
+    }
+  };
+
+  // Load menu whenever the resolved table or cuisine filter changes
   useEffect(() => {
-    const tableIdNum = table?.id || 1;
-    getMenu(tableIdNum, selectedCuisineId).then((res) => {
+    if (!table) return;
+    getMenu(table.id, selectedCuisineId).then((res) => {
       setMenuItems(res.items);
       setCategories(res.categories);
-      if (res.items.length > 0) {
+      if (res.items.length > 0 && !selectedDish) {
         setSelectedDish(res.items[0]);
       }
     });
@@ -55,6 +84,7 @@ const MainCustomerFlow: React.FC = () => {
 
   const handleSelectDish = (dish: MenuItem) => {
     setSelectedDish(dish);
+    setPreviousView(currentView);
     setCurrentView('dish_detail');
   };
 
@@ -64,7 +94,7 @@ const MainCustomerFlow: React.FC = () => {
     else if (tab === 'rankings') setCurrentView('rankings');
     else if (tab === 'orders') setCurrentView('order_tracking');
     else if (tab === 'profile') {
-      alert(`Table ${table?.tableNumber || '07'} Concierge: Server Hamza R. has been summoned to your seat.`);
+      toast.info(`Table ${table?.tableNumber || '01'} Concierge: Server ${table?.assignedServer || 'Hamza R.'} has been summoned to your seat.`);
     }
   };
 
@@ -73,13 +103,23 @@ const MainCustomerFlow: React.FC = () => {
       <InactiveQRScreen
         onRetry={() => window.location.reload()}
         onRequestHelp={() =>
-          alert('Staff notified to assist at your physical table stand.')
+          toast.info('Staff notified to assist at your physical table stand.')
         }
         onEnterManualTable={() => {
-          const num = prompt('Enter table number:', '07');
-          if (num && table) {
-            setTable({ ...table, tableNumber: num.padStart(2, '0'), isActive: true });
-            setCurrentView('welcome');
+          const num = prompt('Enter your table number (e.g. 1, 2, ... 8):');
+          if (num) {
+            const parsed = parseInt(num.trim());
+            if (!isNaN(parsed) && parsed > 0) {
+              setTable({
+                id: parsed,
+                tableNumber: `T${parsed}`,
+                seatingCapacity: 4,
+                isActive: true,
+                assignedServer: 'Hamza R.',
+                areaName: `Mughal Alcove #T${parsed}`
+              });
+              setCurrentView('welcome');
+            }
           }
         }}
       />
@@ -103,7 +143,7 @@ const MainCustomerFlow: React.FC = () => {
           <InactiveQRScreen
             onRetry={() => setCurrentView('welcome')}
             onRequestHelp={() =>
-              alert('Assistance requested. Waitstaff is coming to your table.')
+              toast.info('Assistance requested. Waitstaff is coming to your table.')
             }
             onEnterManualTable={() => setCurrentView('welcome')}
           />
@@ -116,6 +156,10 @@ const MainCustomerFlow: React.FC = () => {
             categories={categories}
             selectedCuisineId={selectedCuisineId}
             onSelectCuisine={setSelectedCuisineId}
+            selectedCategory={selectedCategory}
+            onSelectCategory={setSelectedCategory}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
             onSelectDish={handleSelectDish}
             onOpenCart={() => setCurrentView('cart')}
           />
@@ -126,7 +170,7 @@ const MainCustomerFlow: React.FC = () => {
         return (
           <DishDetailModal
             dish={selectedDish}
-            onClose={() => setCurrentView('menu')}
+            onClose={() => setCurrentView(previousView || 'menu')}
             onGoToCart={() => setCurrentView('cart')}
           />
         );
@@ -150,10 +194,10 @@ const MainCustomerFlow: React.FC = () => {
       case 'checkout':
         return (
           <CheckoutScreen
-            onBack={() => setCurrentView('cart')}
+            onBack={() => navigateToView('cart')}
             onOrderConfirmed={(id) => {
               setConfirmedOrderId(id);
-              setCurrentView('order_tracking');
+              navigateToView('order_tracking');
             }}
           />
         );
@@ -162,20 +206,20 @@ const MainCustomerFlow: React.FC = () => {
         return (
           <LiveOrderTrackingScreen
             orderId={confirmedOrderId}
-            onGoToReview={() => setCurrentView('rate_meal')}
-            onBackToMenu={() => setCurrentView('menu')}
+            onGoToReview={() => navigateToView('rate_meal')}
+            onBackToMenu={() => navigateToView('menu')}
           />
         );
 
       case 'rate_meal':
         return (
           <RateMealScreen
-            orderId={confirmedOrderId}
+            orderId={confirmedOrderId || 1042}
             onReviewSubmitted={(data) => {
               setFeedbackSummary(data);
-              setCurrentView('thank_you');
+              navigateToView('thank_you');
             }}
-            onSkip={() => setCurrentView('thank_you')}
+            onSkip={() => navigateToView('thank_you')}
           />
         );
 
@@ -183,8 +227,8 @@ const MainCustomerFlow: React.FC = () => {
         return (
           <ThankYouScreen
             feedbackData={feedbackSummary}
-            onBackToMenu={() => setCurrentView('menu')}
-            onViewTopDishes={() => setCurrentView('rankings')}
+            onBackToMenu={() => navigateToView('menu')}
+            onViewTopDishes={() => navigateToView('rankings')}
           />
         );
 
@@ -192,8 +236,10 @@ const MainCustomerFlow: React.FC = () => {
         return (
           <TopDishesScreen
             items={menuItems}
+            timeRange={topDishesTimeRange}
+            onTimeRangeChange={setTopDishesTimeRange}
             onSelectDish={handleSelectDish}
-            onOpenCart={() => setCurrentView('cart')}
+            onOpenCart={() => navigateToView('cart')}
           />
         );
 
@@ -217,11 +263,13 @@ const MainCustomerFlow: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <TableProvider>
-      <CartProvider>
-        <MainCustomerFlow />
-      </CartProvider>
-    </TableProvider>
+    <ToastProvider>
+      <TableProvider>
+        <CartProvider>
+          <MainCustomerFlow />
+        </CartProvider>
+      </TableProvider>
+    </ToastProvider>
   );
 };
 

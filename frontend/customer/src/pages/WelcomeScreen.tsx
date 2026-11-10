@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, ShieldCheck, UtensilsCrossed } from 'lucide-react';
+import { ShieldCheck, UtensilsCrossed } from 'lucide-react';
 import { useTable } from '../context/TableContext';
 import { getTables, getCuisines } from '../services/api';
 
@@ -16,7 +16,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   selectedCuisineId,
   onSelectCuisine,
 }) => {
-  const { table, restaurant, setTable, triggerCallServer } = useTable();
+  const { table, setTable, restaurant, triggerCallServer } = useTable();
   const [availableTables, setAvailableTables] = useState<any[]>([]);
   const [cuisines, setCuisines] = useState<any[]>([]);
   const [showTableModal, setShowTableModal] = useState(false);
@@ -28,30 +28,14 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
 
   return (
     <div className="min-h-screen bg-[#FFFDF6] pb-10">
-      {/* Top Bar with Table Verification */}
-      <div className="px-5 pt-4 pb-2 flex items-center justify-between text-xs font-semibold text-tertiary">
-        <div className="flex items-center gap-1.5 font-bold tracking-wider uppercase text-[11px] text-secondary-700">
-          <span className="w-2 h-2 rounded-full bg-secondary" />
-          <span>{restaurant.name}</span>
-        </div>
-
-        <button
-          onClick={() => setShowTableModal(true)}
-          className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100/70 border border-emerald-300/60 text-emerald-950 font-bold hover:bg-emerald-200/70 transition-colors"
-        >
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-          <span>Table {table?.tableNumber || '01'} · Verified</span>
-        </button>
-      </div>
-
       <div className="max-w-md mx-auto px-5 pt-4">
-        {/* Hero Banner with Logo & Table Pill (Streamlit Banner Match) */}
+        {/* Hero Banner with Restaurant Identity & Platform attribution */}
         <div className="relative rounded-card-lg bg-primary border border-surface-border shadow-soft p-5 text-white overflow-hidden flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-14 h-14 rounded-xl bg-white p-2 shadow-sm flex items-center justify-center flex-shrink-0">
               <img
-                src="/branding/logo.png"
-                alt="SmartDine Logo"
+                src={restaurant?.logoUrl || "/branding/logo.png"}
+                alt="Restaurant Logo"
                 className="max-h-full max-w-full object-contain"
                 onError={(e) => {
                   (e.target as HTMLImageElement).src = '/branding/qr-cloche.png';
@@ -59,12 +43,15 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
               />
             </div>
             <div>
-              <h2 className="text-lg font-bold font-heading text-white leading-tight">
-                Dine Smarter.
+              <h2 className="text-base font-extrabold font-heading text-white leading-tight">
+                {restaurant?.name || "The Royal Mughal Court"}
               </h2>
-              <p className="text-xs font-bold text-secondary tracking-wide">
-                Serve Better.
-              </p>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+                <p className="text-[10px] font-bold text-secondary uppercase tracking-wider">
+                  Powered by {restaurant?.platformName || "SmartDine"}
+                </p>
+              </div>
             </div>
           </div>
 
@@ -134,27 +121,6 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
           </p>
         </div>
 
-        {/* Server Info Card */}
-        <div className="mt-6 p-3.5 rounded-card-sm bg-primary-50/70 border border-primary-100 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-primary text-white flex items-center justify-center font-bold text-xs shadow-sm">
-              HR
-            </div>
-            <div>
-              <div className="text-xs font-bold text-primary">
-                Server: {table?.assignedServer || 'Hamza R.'}
-              </div>
-              <div className="text-[11px] text-primary/70">
-                Assigned to Table {table?.tableNumber || '01'}
-              </div>
-            </div>
-          </div>
-
-          <div className="px-2 py-0.5 rounded-full bg-white/80 border border-primary-200 text-[10px] font-bold text-primary">
-            PKR (Rs)
-          </div>
-        </div>
-
         {/* Need assistance bar */}
         <div className="mt-4 p-3 rounded-card-sm bg-surface-muted border border-surface-border flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -205,34 +171,34 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
             <div className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
               {availableTables.map((t) => (
                 <button
-                  key={t.table_id}
+                  key={t.id}
                   onClick={() => {
                     setTable({
-                      id: t.table_id,
-                      tableNumber: t.table_number,
-                      seatingCapacity: t.seating_capacity,
-                      isActive: true,
-                      assignedServer: 'Hamza R.',
-                      areaName: `Dining Area #${t.table_number}`,
+                      id: t.id,
+                      tableNumber: t.tableNumber,
+                      seatingCapacity: t.seatingCapacity,
+                      isActive: t.isActive ?? true,
+                      assignedServer: t.assignedServer || 'Hamza R.',
+                      areaName: t.areaName || `Mughal Alcove #${t.tableNumber}`,
                     });
                     setShowTableModal(false);
                   }}
                   className={`p-3 rounded-xl border text-left transition-all ${
-                    table?.id === t.table_id
+                    table?.id === t.id
                       ? 'border-primary bg-primary-50/50 shadow-xs'
                       : 'border-surface-border hover:border-primary/40 bg-surface-muted/30'
                   }`}
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-extrabold text-sm text-primary">
-                      {t.table_number}
+                      {t.tableNumber}
                     </span>
                     <span className="text-[10px] text-tertiary/60 font-semibold">
-                      👤 {t.seating_capacity}
+                      👤 {t.seatingCapacity}
                     </span>
                   </div>
                   <div className="text-[11px] text-tertiary/50 mt-1">
-                    Indoor Hall
+                    {t.areaName || "Indoor Hall"}
                   </div>
                 </button>
               ))}

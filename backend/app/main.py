@@ -70,7 +70,146 @@ SEED_MENU_ITEMS = [
 # In-memory orders store
 ORDERS_STORE = {}
 
-def get_image_url_for_item(name: str):
+def get_dish_characteristics(name: str, cuisine_name: str, desc: str = ""):
+    """
+    Returns dish-specific culinary characteristics (spiceLevel, dietaryTags, prepTime, serves)
+    based on the dish's true identity, category, and preparation method.
+    Prevents absurdities like spicy coffee or gluten-friendly plain water.
+    """
+    c_lower = (cuisine_name or "").lower()
+    n_lower = (name or "").lower()
+    d_lower = (desc or "").lower()
+
+    # 1. Beverages
+    if "beverage" in c_lower or any(w in n_lower for w in ["juice", "coffee", "margarita", "soda", "drink", "water"]):
+        prep_time = "3–5 mins"
+        serves = "1 Chilled Glass" if "water" not in n_lower else "1 Bottle"
+        dietary_tags = ["Vegetarian", "Chilled Beverage"]
+        if "coffee" in n_lower:
+            dietary_tags = ["Contains Dairy", "Vegetarian", "Caffeine"]
+        elif "water" in n_lower:
+            dietary_tags = ["100% Pure Mineral", "Sugar Free"]
+        elif "juice" in n_lower:
+            dietary_tags = ["Fresh Fruit", "Vegetarian"]
+        return {
+            "spiceLevel": None,
+            "dietaryTags": dietary_tags,
+            "prepTime": prep_time,
+            "serves": serves,
+        }
+
+    # 2. Desserts
+    if "dessert" in c_lower or any(w in n_lower for w in ["brownie", "gulab jamun", "kheer", "ice cream"]):
+        prep_time = "5–10 mins"
+        serves = "1 Portion (Sweet)"
+        dietary_tags = ["Vegetarian", "Contains Dairy"]
+        if "brownie" in n_lower:
+            dietary_tags = ["Contains Gluten", "Contains Dairy", "Chocolate Indulgence"]
+        elif "kheer" in n_lower:
+            dietary_tags = ["Gluten-Free Recipe", "Contains Dairy", "Traditional Desi"]
+        elif "gulab jamun" in n_lower:
+            dietary_tags = ["Contains Dairy", "Vegetarian", "House Special"]
+        return {
+            "spiceLevel": None,
+            "dietaryTags": dietary_tags,
+            "prepTime": prep_time,
+            "serves": serves,
+        }
+
+    # 3. Breads & Accompaniments
+    if "naan" in n_lower or "roti" in n_lower or "bread" in n_lower:
+        return {
+            "spiceLevel": "Mild",
+            "dietaryTags": ["Fresh Tandoor Baked", "Contains Gluten", "100% Halal Certified"],
+            "prepTime": "5–8 mins",
+            "serves": "1 Piece",
+        }
+
+    # 4. Vegetarian mains/sides
+    if "dal" in n_lower or "salad" in n_lower or "makhani" in n_lower or "spring roll" in n_lower:
+        spice = "Mild" if "salad" in n_lower or "roll" in n_lower else "Medium Spice"
+        dietary = ["Vegetarian", "100% Halal Certified"]
+        if "salad" in n_lower:
+            dietary.append("Crisp & Fresh")
+        elif "dal" in n_lower:
+            dietary.append("Protein Rich")
+        return {
+            "spiceLevel": spice,
+            "dietaryTags": dietary,
+            "prepTime": "10–15 mins",
+            "serves": "Serves 1–2",
+        }
+
+    # 5. Fast Food
+    if "fast food" in c_lower or any(w in n_lower for w in ["burger", "sandwich", "fries", "nuggets"]):
+        spice = "Mild"
+        if "zinger" in n_lower:
+            spice = "Medium Spice"
+        dietary = ["100% Halal Certified"]
+        if "fries" in n_lower:
+            dietary = ["Vegetarian", "Crispy Fried"]
+        else:
+            dietary.append("Contains Gluten")
+        prep_time = "10–15 mins"
+        serves = "Serves 1"
+        return {
+            "spiceLevel": spice,
+            "dietaryTags": dietary,
+            "prepTime": prep_time,
+            "serves": serves,
+        }
+
+    # 6. Chinese / Asian
+    if "chinese" in c_lower or any(w in n_lower for w in ["chowmein", "fried rice", "manchurian", "sweet and sour"]):
+        spice = "Medium Spice" if any(w in n_lower for w in ["manchurian", "chowmein"]) else "Mild"
+        prep_time = "15–20 mins"
+        serves = "Serves 1–2"
+        return {
+            "spiceLevel": spice,
+            "dietaryTags": ["Wok Tossed", "100% Halal Certified"],
+            "prepTime": prep_time,
+            "serves": serves,
+        }
+
+    # 7. Continental Steaks & Pastas
+    if "continental" in c_lower or any(w in n_lower for w in ["steak", "pasta", "alfredo", "fish and chips"]):
+        spice = "Mild"
+        if "pepper" in d_lower or "steak" in n_lower:
+            spice = "Mild"
+        dietary = ["100% Halal Certified"]
+        if "pasta" in n_lower:
+            dietary.append("Rich Cream Sauce")
+        elif "fish" in n_lower:
+            dietary.append("Fresh Catch")
+        elif "steak" in n_lower:
+            dietary.append("High Protein")
+        return {
+            "spiceLevel": spice,
+            "dietaryTags": dietary,
+            "prepTime": "20–25 mins",
+            "serves": "Serves 1",
+        }
+
+    # 8. Desi BBQ & Curries (Default for Karahi, Biryani, Tikka, Kababs)
+    spice = "Medium Spice"
+    if "karahi" in n_lower:
+        spice = "Hot"
+    elif "biryani" in n_lower or "tikka" in n_lower:
+        spice = "Medium Spice"
+    elif "reshmi" in n_lower:
+        spice = "Mild"
+
+    serves = "Serves 2–3" if "karahi" in n_lower else "Serves 1–2"
+    dietary = ["100% Halal Certified", "Charcoal Grilled" if "bbq" in c_lower or "tikka" in n_lower or "kabab" in n_lower else "Clay Pot Simmered"]
+
+    return {
+        "spiceLevel": spice,
+        "dietaryTags": dietary,
+        "prepTime": "20–30 mins" if "karahi" in n_lower else "15–25 mins",
+        "serves": serves,
+    }
+
+def get_image_url_for_item(name: str) -> str:
     import re
     slug = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
     # Check if file exists in static/menu_items
@@ -81,7 +220,7 @@ def get_image_url_for_item(name: str):
     return f"/menu_items/{slug}.jpg"
 
 # ----------------------------------------------------------------
-# 1. GET /api/tables
+# 1. GET /api/tables and /api/tables/{table_id}
 # ----------------------------------------------------------------
 @app.get("/api/tables")
 def get_tables():
@@ -90,21 +229,63 @@ def get_tables():
         return db_tables
     return DEFAULT_TABLES
 
+@app.get("/api/tables/{table_id}")
+def get_table_by_id(table_id: int):
+    db_table = execute_query_dict("SELECT * FROM tables WHERE table_id = %s", (table_id,))
+    if db_table:
+        t = db_table[0]
+        return {
+            "id": t["table_id"],
+            "tableNumber": t["table_number"],
+            "seatingCapacity": t.get("seating_capacity", 4),
+            "isActive": bool(t.get("is_active", True)),
+            "assignedServer": "Hamza R.",
+            "areaName": f"Mughal Alcove #{t['table_number']}"
+        }
+    raise HTTPException(status_code=404, detail="Table not found")
+
+# ----------------------------------------------------------------
+# 1b. GET /api/restaurant
+# ----------------------------------------------------------------
+@app.get("/api/restaurant")
+def get_restaurant_info():
+    info = execute_query_dict("SELECT * FROM restaurant_info ORDER BY restaurant_id ASC LIMIT 1")
+    if info:
+        r = info[0]
+        return {
+            "id": r["restaurant_id"],
+            "name": r["restaurant_name"],
+            "tagline": r.get("tagline") or "Authentic Flavors & Royal Heritage",
+            "platformName": r.get("platform_name") or "SmartDine",
+            "logoUrl": r.get("logo_url") or "/branding/logo.png",
+            "taxRate": to_float(r.get("tax_rate", 0.18)),
+            "serviceChargeRate": to_float(r.get("service_charge_rate", 0.05))
+        }
+    return {
+        "id": 1,
+        "name": "The Royal Mughal Court",
+        "tagline": "Authentic Flavors & Royal Heritage",
+        "platformName": "SmartDine",
+        "logoUrl": "/branding/logo.png",
+        "taxRate": 0.18,
+        "serviceChargeRate": 0.05
+    }
+
 # ----------------------------------------------------------------
 # 2. GET /api/cuisines
 # ----------------------------------------------------------------
 @app.get("/api/cuisines")
 def get_cuisines():
-    db_cuisines = execute_query_dict("SELECT * FROM cuisines ORDER BY cuisine_id")
+    db_cuisines = execute_query_dict("SELECT * FROM cuisines ORDER BY cuisine_name ASC")
     if db_cuisines:
         return db_cuisines
     return [
-        {"cuisine_id": 1, "cuisine_name": "Desi BBQ", "description": "Pakistani BBQ - Tikka, Kababs, Karahi"},
-        {"cuisine_id": 2, "cuisine_name": "Fast Food", "description": "Burgers, fries, sandwiches"},
-        {"cuisine_id": 3, "cuisine_name": "Continental", "description": "Western - steaks, pasta, grills"},
-        {"cuisine_id": 4, "cuisine_name": "Chinese", "description": "Chinese and Asian fusion"},
         {"cuisine_id": 5, "cuisine_name": "Beverages", "description": "Drinks and refreshments"},
-        {"cuisine_id": 6, "cuisine_name": "Desserts", "description": "Sweet treats"}
+        {"cuisine_id": 4, "cuisine_name": "Chinese", "description": "Chinese and Asian fusion"},
+        {"cuisine_id": 3, "cuisine_name": "Continental", "description": "Western - steaks, pasta, grills"},
+        {"cuisine_id": 1, "cuisine_name": "Desi BBQ", "description": "Pakistani BBQ - Tikka, Kababs, Karahi"},
+        {"cuisine_id": 6, "cuisine_name": "Desserts", "description": "Sweet treats"},
+        {"cuisine_id": 2, "cuisine_name": "Fast Food", "description": "Burgers, fries, sandwiches"},
     ]
 
 # ----------------------------------------------------------------
@@ -115,14 +296,33 @@ def get_menu(
     table_id: int = Query(1, description="Table ID"),
     cuisine_id: Optional[int] = Query(None, description="Optional Cuisine ID filter")
 ):
+    # Ensure raw primitive values if called directly as a Python function or FastAPI query
+    from fastapi.params import Query as QueryParam
+    tid = 1
+    if not isinstance(table_id, QueryParam):
+        try:
+            tid = int(table_id)
+        except (ValueError, TypeError):
+            tid = 1
+
+    cid = None
+    if cuisine_id is not None and not isinstance(cuisine_id, QueryParam):
+        try:
+            cid = int(cuisine_id)
+        except (ValueError, TypeError):
+            cid = None
+
+    # Fetch restaurant info
+    rest_info = get_restaurant_info()
+
     # Fetch table info
-    table_row = execute_query_dict("SELECT * FROM tables WHERE table_id = %s", (table_id,))
+    table_row = execute_query_dict("SELECT * FROM tables WHERE table_id = %s", (tid,))
     if table_row:
         table_obj = table_row[0]
     else:
-        table_obj = next((t for t in DEFAULT_TABLES if t["table_id"] == table_id), {
-            "table_id": table_id,
-            "table_number": f"T{table_id}",
+        table_obj = next((t for t in DEFAULT_TABLES if t["table_id"] == tid), {
+            "table_id": tid,
+            "table_number": f"T{tid}",
             "seating_capacity": 4,
             "is_active": True
         })
@@ -134,9 +334,9 @@ def get_menu(
     # Query menu items
     conditions = ["mi.is_available = TRUE"]
     params = []
-    if cuisine_id:
+    if cid is not None:
         conditions.append("mi.cuisine_id = %s")
-        params.append(cuisine_id)
+        params.append(cid)
 
     where_clause = " AND ".join(conditions)
     query = f"""
@@ -144,18 +344,111 @@ def get_menu(
         FROM menu_items mi
         JOIN cuisines c ON mi.cuisine_id = c.cuisine_id
         WHERE {where_clause}
-        ORDER BY mi.owner_rank ASC, mi.current_rating DESC, mi.item_name ASC
+        ORDER BY mi.owner_rank ASC NULLS LAST, mi.current_rating DESC, mi.item_name ASC
     """
     db_items = execute_query_dict(query, tuple(params) if params else None)
+
+    # Fetch rating distributions and reviews from DB for dynamic breakdown
+    ratings_stats = execute_query_dict("""
+        SELECT item_id, rating, COUNT(*) as cnt
+        FROM reviews
+        GROUP BY item_id, rating
+    """)
+    stats_by_item = {}
+    if ratings_stats:
+        for st in ratings_stats:
+            iid = st["item_id"]
+            if iid not in stats_by_item:
+                stats_by_item[iid] = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0, "total": 0}
+            r_val = int(st["rating"])
+            cnt = int(st["cnt"])
+            stats_by_item[iid][r_val] = cnt
+            stats_by_item[iid]["total"] += cnt
+
+    # Fetch recent reviews for featured reviews display
+    recent_reviews_db = execute_query_dict("""
+        SELECT r.*, mi.item_name, t.table_number
+        FROM reviews r
+        JOIN menu_items mi ON r.item_id = mi.item_id
+        LEFT JOIN orders o ON r.order_id = o.order_id
+        LEFT JOIN tables t ON o.table_id = t.table_id
+        ORDER BY r.created_at DESC
+        LIMIT 100
+    """)
+    reviews_by_item = {}
+    if recent_reviews_db:
+        for rev in recent_reviews_db:
+            iid = rev["item_id"]
+            if iid not in reviews_by_item:
+                reviews_by_item[iid] = []
+            reviews_by_item[iid].append({
+                "id": str(rev["review_id"]),
+                "author": f"Diner #{rev['review_id']}",
+                "roleDescription": f"Verified Table {rev.get('table_number') or 'Dine-in'}",
+                "rating": rev["rating"],
+                "text": rev["review_text"] or "Great food and prompt service!",
+                "avatarInitials": f"D{rev['review_id'] % 99}"
+            })
 
     items = []
     if db_items:
         for r in db_items:
+            iid = r["item_id"]
             img = get_image_url_for_item(r["item_name"])
             pos = int(to_float(r.get("positive_reviews", 0)))
             neg = int(to_float(r.get("negative_reviews", 0)))
             total_rev = int(to_float(r.get("review_count", 0))) or (pos + neg)
-            pos_share = int((pos / total_rev * 100)) if total_rev > 0 else 88
+
+            # Calculate dynamic rating breakdown
+            if iid in stats_by_item and stats_by_item[iid]["total"] > 0:
+                tot = stats_by_item[iid]["total"]
+                breakdown = {
+                    "stars5": round((stats_by_item[iid][5] / tot) * 100),
+                    "stars4": round((stats_by_item[iid][4] / tot) * 100),
+                    "stars3": round((stats_by_item[iid][3] / tot) * 100),
+                    "stars2": round((stats_by_item[iid][2] / tot) * 100),
+                    "stars1": round((stats_by_item[iid][1] / tot) * 100),
+                }
+                pos_share = round(((stats_by_item[iid][4] + stats_by_item[iid][5]) / tot) * 100)
+            else:
+                # Realistic proportional model based on current_rating
+                cr = float(to_float(r.get("current_rating") or r.get("base_rating") or 4.5))
+                s5 = max(5, min(90, round((cr / 5.0) ** 2 * 85)))
+                s4 = max(5, min(90 - s5, round((1.0 - (cr / 5.0) ** 2) * 50)))
+                rem = max(0, 100 - (s5 + s4))
+                s3 = round(rem * 0.6)
+                s2 = round(rem * 0.3)
+                s1 = rem - (s3 + s2)
+                breakdown = {
+                    "stars5": s5,
+                    "stars4": s4,
+                    "stars3": s3,
+                    "stars2": s2,
+                    "stars1": s1,
+                }
+                pos_share = round((pos / total_rev * 100)) if total_rev > 0 else max(80, min(98, round((cr / 5.0) * 100)))
+
+            # Featured reviews for this dish
+            item_featured_reviews = reviews_by_item.get(iid, [])
+            if not item_featured_reviews:
+                # Authentic contextual verified quote if no reviews written yet
+                item_featured_reviews = [
+                    {
+                        "id": f"seed_{iid}_1",
+                        "author": "Verified Gourmet",
+                        "roleDescription": "Verified Table Diner",
+                        "rating": round(float(to_float(r.get("current_rating") or 4.5))),
+                        "text": f"The {r['item_name']} was freshly prepared, full of authentic taste and served hot.",
+                        "avatarInitials": "VG"
+                    }
+                ]
+
+            badge = r.get("badge_label")
+            if not badge:
+                if r.get("is_best_seller"):
+                    badge = "BEST SELLER"
+                elif r.get("is_featured"):
+                    badge = "CHEF SIGNATURE"
 
             items.append({
                 "id": r["item_id"],
@@ -173,24 +466,20 @@ def get_menu(
                 "negativeReviews": neg,
                 "isTopPick": bool(r.get("is_best_seller")),
                 "isChefChoice": bool(r.get("is_featured")),
-                "badgeLabel": "BEST SELLER" if r.get("is_best_seller") else ("FEATURED" if r.get("is_featured") else None),
-                "prepTime": "15-25 mins",
-                "serves": "Serves 1-2",
-                "spiceLevel": "Medium Spice",
-                "dietaryTags": ["100% Halal Certified"]
+                "badgeLabel": badge,
+                "prepTime": r.get("prep_time") or "15-20 mins",
+                "serves": r.get("serves") or "Serves 1-2",
+                "spiceLevel": r.get("spice_level"),
+                "dietaryTags": r.get("dietary_tags") or ["100% Halal Certified"],
+                "heritageRecipeNote": r.get("heritage_recipe_note") or r.get("description") or "",
+                "ratingBreakdown": breakdown,
+                "featuredReviews": item_featured_reviews
             })
     else:
         items = SEED_MENU_ITEMS
 
     return {
-        "restaurant": {
-            "id": 1,
-            "name": "The Royal Mughal Court",
-            "tagline": "SmartDine · Dine Digital",
-            "logoUrl": "/branding/logo.png",
-            "taxRate": 0.16,
-            "serviceChargeRate": 0.05
-        },
+        "restaurant": rest_info,
         "table": {
             "id": table_obj["table_id"],
             "tableNumber": table_obj["table_number"],
@@ -268,7 +557,7 @@ def place_new_order(payload: CreateOrderInput):
     
     order_id = len(ORDERS_STORE) + 1042
     
-    # Try inserting into DB
+    # Try inserting order into DB
     db_res = execute_query(
         """
         INSERT INTO orders
@@ -289,6 +578,37 @@ def place_new_order(payload: CreateOrderInput):
     )
     if db_res and len(db_res) > 0:
         order_id = db_res[0][0]
+        # Insert line items into order_items table
+        for iid, data in payload.cart.items():
+            try:
+                execute_query(
+                    """
+                    INSERT INTO order_items
+                    (order_id, item_id, quantity, item_price, subtotal)
+                    VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (
+                        order_id,
+                        int(iid),
+                        int(data["quantity"]),
+                        to_float(data["price"]),
+                        to_float(data["price"]) * int(data["quantity"])
+                    )
+                )
+            except Exception as e:
+                print(f"Error saving order_item {iid}: {e}")
+
+    # Calculate realistic prep time from ordered items
+    max_prep_minutes = 15
+    for iid in payload.cart.keys():
+        row = execute_query_dict("SELECT prep_time FROM menu_items WHERE item_id = %s", (int(iid),))
+        if row and row[0].get("prep_time"):
+            import re
+            nums = [int(n) for n in re.findall(r'\d+', row[0]["prep_time"])]
+            if nums:
+                max_prep_minutes = max(max_prep_minutes, max(nums))
+
+    est_prep_range = f"{max(5, max_prep_minutes - 5)}–{max_prep_minutes} mins"
 
     order_record = {
         "id": order_id,
@@ -297,7 +617,7 @@ def place_new_order(payload: CreateOrderInput):
         "tableNumber": payload.tableNumber,
         "status": "in_preparation",
         "statusText": "IN KITCHEN PREPARATION",
-        "estimatedMinutesRange": "15–25 mins",
+        "estimatedMinutesRange": est_prep_range,
         "placedAgoText": "Placed just now",
         "serverName": "Hamza R.",
         "chefName": "Chef Tariq",
@@ -334,58 +654,183 @@ def place_new_order(payload: CreateOrderInput):
 @app.get("/api/orders/{order_id}")
 def get_order_details(order_id: int):
     order = ORDERS_STORE.get(order_id)
-    if not order:
-        # Fallback order
+    if order:
+        return order
+
+    # Try querying from DB
+    db_order = execute_query_dict("SELECT * FROM orders WHERE order_id = %s", (order_id,))
+    if db_order:
+        o = db_order[0]
+        db_items = execute_query_dict(
+            """
+            SELECT oi.*, mi.item_name, mi.prep_time
+            FROM order_items oi
+            LEFT JOIN menu_items mi ON oi.item_id = mi.item_id
+            WHERE oi.order_id = %s
+            ORDER BY oi.order_item_id
+            """,
+            (order_id,)
+        )
+        items = []
+        max_prep_minutes = 15
+        if db_items:
+            for idx, r in enumerate(db_items):
+                # Calculate realistic prep time from items
+                pt = r.get("prep_time") or "15 mins"
+                try:
+                    import re
+                    nums = [int(n) for n in re.findall(r'\d+', pt)]
+                    if nums:
+                        max_prep_minutes = max(max_prep_minutes, max(nums))
+                except Exception:
+                    pass
+
+                items.append({
+                    "orderItemId": r.get("order_item_id", idx + 1),
+                    "itemId": r.get("item_id"),
+                    "name": r.get("item_name") or f"Item #{r.get('item_id')}",
+                    "priceSnapshot": to_float(r.get("item_price")),
+                    "quantity": int(r.get("quantity", 1)),
+                    "subtotal": to_float(r.get("subtotal")),
+                    "portionNotes": "Standard Portion"
+                })
+
+        table_id = o.get("table_id") or 1
+        est_range = f"{max(5, max_prep_minutes - 5)}–{max_prep_minutes} mins"
         return {
             "id": order_id,
             "orderNumber": f"#{order_id}",
-            "tableId": 1,
-            "tableNumber": "T1",
-            "status": "in_preparation",
+            "tableId": table_id,
+            "tableNumber": f"T{table_id}",
+            "status": o.get("order_status") or "in_preparation",
             "statusText": "IN KITCHEN PREPARATION",
-            "estimatedMinutesRange": "15–25 mins",
-            "placedAgoText": "Placed 10 min ago",
+            "estimatedMinutesRange": est_range,
+            "placedAgoText": "Placed just now",
             "serverName": "Hamza R.",
             "chefName": "Chef Tariq",
             "chefNote": "Chef Tariq is simmering your dishes.",
-            "items": [],
-            "subtotal": 1200.0,
-            "taxAmount": 192.0,
-            "serviceCharge": 60.0,
-            "grandTotal": 1452.0,
-            "createdAt": "Today"
+            "items": items,
+            "customerBudget": to_float(o.get("customer_budget")) if o.get("customer_budget") else None,
+            "budgetExceeded": bool(o.get("budget_exceeded")),
+            "customerAcceptedOverbudget": bool(o.get("customer_accepted_overbudget")),
+            "subtotal": to_float(o.get("total_amount")),
+            "taxAmount": to_float(o.get("tax_amount")),
+            "serviceCharge": to_float(o.get("service_charge")),
+            "grandTotal": to_float(o.get("grand_total")),
+            "createdAt": str(o.get("created_at") or "Just now")
         }
-    return order
+
+    raise HTTPException(status_code=404, detail="Order not found")
 
 # ----------------------------------------------------------------
 # 8. POST /api/orders/{id}/reviews
 # ----------------------------------------------------------------
 @app.post("/api/orders/{order_id}/reviews")
 def submit_reviews(order_id: int, payload: dict):
-    # Update menu item ratings and sentiment in database if connection active
+    """
+    Submits ratings and reviews for dishes from an order.
+    Dynamically persists to `reviews` table, updates `menu_items` rating statistics,
+    and updates `orders.feedback_submitted = TRUE`.
+    """
+    dish_reviews = payload.get("dishReviews", [])
+    service_rating = payload.get("serviceRating", 5)
+    tip_amount = payload.get("tipAmount", 0)
+
+    for item_rev in dish_reviews:
+        item_id = item_rev.get("itemId")
+        rating = item_rev.get("rating", 5)
+        comment = item_rev.get("comment", "")
+        impressions = item_rev.get("selectedImpressions", [])
+        
+        full_comment = comment
+        if impressions:
+            tag_text = ", ".join(impressions)
+            full_comment = f"[{tag_text}] {comment}".strip()
+
+        sentiment = "positive" if rating >= 4 else ("negative" if rating <= 2 else "neutral")
+        sentiment_score = 0.9 if rating >= 4 else (0.2 if rating <= 2 else 0.5)
+
+        # 1. Insert review into reviews table (safely handle orders foreign key)
+        valid_order_id = order_id
+        order_check = execute_query_dict("SELECT order_id FROM orders WHERE order_id = %s", (order_id,))
+        if not order_check:
+            valid_order_id = None
+
+        execute_query("""
+            INSERT INTO reviews (order_id, item_id, rating, review_text, sentiment, sentiment_score, is_processed)
+            VALUES (%s, %s, %s, %s, %s, %s, TRUE)
+        """, (valid_order_id, item_id, rating, full_comment, sentiment, sentiment_score))
+
+        # 2. Recalculate dynamic statistics for menu item
+        stats = execute_query_dict("""
+            SELECT 
+                COUNT(*) as rev_count,
+                AVG(rating) as avg_rating,
+                COUNT(*) FILTER (WHERE rating >= 4) as pos_count,
+                COUNT(*) FILTER (WHERE rating <= 2) as neg_count
+            FROM reviews
+            WHERE item_id = %s
+        """, (item_id,))
+
+        if stats and stats[0]["rev_count"] > 0:
+            rev_cnt = int(stats[0]["rev_count"])
+            avg_rat = round(float(stats[0]["avg_rating"]), 2)
+            pos_cnt = int(stats[0]["pos_count"])
+            neg_cnt = int(stats[0]["neg_count"])
+
+            execute_query("""
+                UPDATE menu_items
+                SET current_rating = %s,
+                    review_count = %s,
+                    positive_reviews = %s,
+                    negative_reviews = %s,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE item_id = %s
+            """, (avg_rat, rev_cnt, pos_cnt, neg_cnt, item_id))
+
+    # 3. Mark feedback submitted on order
+    execute_query("""
+        UPDATE orders
+        SET feedback_submitted = TRUE
+        WHERE order_id = %s
+    """, (order_id,))
+
     return {
         "success": True,
         "pointsAwarded": 150,
-        "message": "Feedback submitted successfully!"
+        "message": "Feedback recorded and ratings updated dynamically in database!"
     }
 
 # ----------------------------------------------------------------
 # 9. GET /api/dishes/ranking
 # ----------------------------------------------------------------
 @app.get("/api/dishes/ranking")
-def get_rankings():
+def get_rankings(time_range: str = Query("week", description="week, month, or all")):
     query = """
         SELECT mi.*, c.cuisine_name
         FROM menu_items mi
         JOIN cuisines c ON mi.cuisine_id = c.cuisine_id
         WHERE mi.is_available = TRUE
-        ORDER BY mi.current_rating DESC, mi.review_count DESC
+        ORDER BY mi.current_rating DESC, mi.review_count DESC, mi.item_name ASC
         LIMIT 10
     """
     db_items = execute_query_dict(query)
     if db_items:
         res = []
         for r in db_items:
+            img = get_image_url_for_item(r["item_name"])
+            pos = int(to_float(r.get("positive_reviews", 0)))
+            neg = int(to_float(r.get("negative_reviews", 0)))
+            total_rev = int(to_float(r.get("review_count", 0))) or (pos + neg)
+            pos_share = int((pos / total_rev * 100)) if total_rev > 0 else 92
+
+            badge = r.get("badge_label")
+            if not badge:
+                if r.get("is_best_seller"):
+                    badge = "BEST SELLER"
+                elif r.get("is_featured"):
+                    badge = "CHEF SIGNATURE"
+
             res.append({
                 "id": r["item_id"],
                 "name": r["item_name"],
@@ -393,10 +838,17 @@ def get_rankings():
                 "category": r.get("cuisine_name") or "Desi",
                 "price": to_float(r["price"]),
                 "available": True,
-                "imageUrl": get_image_url_for_item(r["item_name"]),
-                "avgRating": to_float(r.get("current_rating") or 4.5),
-                "reviewCount": int(to_float(r.get("review_count") or 50)),
-                "positiveShare": 88
+                "imageUrl": img,
+                "avgRating": to_float(r.get("current_rating") or r.get("base_rating") or 4.5),
+                "reviewCount": total_rev,
+                "positiveShare": pos_share,
+                "badgeLabel": badge,
+                "isTopPick": bool(r.get("is_best_seller")),
+                "isChefChoice": bool(r.get("is_featured")),
+                "prepTime": r.get("prep_time") or "15-20 mins",
+                "serves": r.get("serves") or "Serves 1-2",
+                "spiceLevel": r.get("spice_level"),
+                "dietaryTags": r.get("dietary_tags") or ["100% Halal Certified"]
             })
         return res
     return []

@@ -9,8 +9,8 @@ from database.connection import execute_query_dict, execute_query
 class QRCodeGenerator:
     """Generates QR codes for tables"""
     
-    def __init__(self, base_url="http://localhost:8501"):
-        self.base_url = base_url
+    def __init__(self, base_url="http://localhost:5173"):
+        self.base_url = base_url.rstrip("/")
         self.qr_dir = "static/qr_codes"
         
         if not os.path.exists(self.qr_dir):

@@ -2,8 +2,9 @@ export interface Restaurant {
   id: number;
   name: string;
   tagline?: string;
+  platformName?: string; // e.g. "SmartDine"
   logoUrl?: string;
-  taxRate: number; // e.g. 0.16 for 16% GST
+  taxRate: number; // e.g. 0.18 for 18% GST
   serviceChargeRate: number; // e.g. 0.05 for 5%
 }
 

@@ -86,6 +86,7 @@ def execute_query(query, params=None, fetch=False):
         
         if fetch:
             results = cursor.fetchall()
+            connection.commit()
             cursor.close()
             db.return_connection(connection)
             return results

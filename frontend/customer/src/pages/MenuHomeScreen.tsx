@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Search, SlidersHorizontal } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { Header } from '../components/Header';
 import { DishCard } from '../components/DishCard';
 import { FloatingCartBar } from '../components/FloatingCartBar';
 import type { MenuItem } from '../types';
 import { useCart } from '../context/CartContext';
+import { useTable } from '../context/TableContext';
 import { formatPKR } from '../utils/formatters';
 
 interface MenuHomeScreenProps {
@@ -12,6 +13,10 @@ interface MenuHomeScreenProps {
   categories: string[];
   selectedCuisineId?: number;
   onSelectCuisine?: (id: number | undefined) => void;
+  selectedCategory?: string;
+  onSelectCategory?: (category: string) => void;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
   onSelectDish: (dish: MenuItem) => void;
   onOpenCart: () => void;
 }
@@ -19,30 +24,65 @@ interface MenuHomeScreenProps {
 export const MenuHomeScreen: React.FC<MenuHomeScreenProps> = ({
   items,
   categories,
+  selectedCategory: propCategory,
+  onSelectCategory,
+  searchQuery: propSearchQuery,
+  onSearchChange,
   onSelectDish,
   onOpenCart,
 }) => {
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [internalCategory, setInternalCategory] = useState<string>('All');
+  const [internalSearch, setInternalSearch] = useState<string>('');
+
+  const selectedCategory = propCategory !== undefined ? propCategory : internalCategory;
+  const setSelectedCategory = (cat: string) => {
+    if (onSelectCategory) {
+      onSelectCategory(cat);
+    } else {
+      setInternalCategory(cat);
+    }
+  };
+
+  const searchQuery = propSearchQuery !== undefined ? propSearchQuery : internalSearch;
+  const setSearchQuery = (q: string) => {
+    if (onSearchChange) {
+      onSearchChange(q);
+    } else {
+      setInternalSearch(q);
+    }
+  };
+
   const { items: cartItems, subtotal, grandTotal, totalItemCount, budgetMode, budgetAmount, addItem } = useCart();
+  const { restaurant } = useTable();
 
-  // Filter items by category tab and search query
-  const filteredItems = items.filter((item) => {
-    const matchesCat = selectedCategory === 'All' || item.category === selectedCategory;
-    const matchesSearch =
-      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.description.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCat && matchesSearch;
-  });
+  // Filter items by category tab and search query, maintaining alphabetical dish order
+  const filteredItems = items
+    .filter((item) => {
+      const matchesCat = selectedCategory === 'All' || item.category === selectedCategory;
+      const matchesSearch =
+        item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.description.toLowerCase().includes(searchQuery.toLowerCase());
+      return matchesCat && matchesSearch;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
 
-  // Group items by category for the "All" view (matches Streamlit)
+  // Categories displayed in alphabetical order (preserving 'All' as the first tab)
+  const sortedCategories = [
+    'All',
+    ...categories.filter((c) => c !== 'All').sort((a, b) => a.localeCompare(b)),
+  ];
+
+  // Group items by category in alphabetical order for the "All" view
   const categoriesPresent = selectedCategory === 'All'
-    ? Array.from(new Set(items.map((i) => i.category)))
+    ? Array.from(new Set(items.map((i) => i.category))).sort((a, b) => a.localeCompare(b))
     : [selectedCategory];
 
   return (
     <div className="min-h-screen bg-[#FFFDF6] pb-32">
-      <Header title="Menu" subtitle="Dine Smarter · Serve Better" />
+      <Header
+        title={restaurant?.name || "The Royal Mughal Court"}
+        subtitle={`Menu & Dining · Powered by ${restaurant?.platformName || 'SmartDine'}`}
+      />
 
       <main className="max-w-md mx-auto px-4 pt-3">
         {/* Streamlit Stat Strip (Screens 2, 4): 4 metric cards */}
@@ -94,29 +134,21 @@ export const MenuHomeScreen: React.FC<MenuHomeScreenProps> = ({
           </div>
         </div>
 
-        {/* Search Bar & Filter trigger */}
-        <div className="flex items-center gap-2">
-          <div className="flex-1 relative flex items-center">
-            <Search className="w-4 h-4 text-tertiary/40 absolute left-3.5 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search dishes, drinks, ingredients..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-full bg-white border border-surface-border text-sm text-tertiary placeholder:text-tertiary/40 focus:outline-none focus:border-primary shadow-sm"
-            />
-          </div>
-          <button
-            aria-label="Filter dishes"
-            className="w-10 h-10 rounded-full bg-white border border-surface-border flex items-center justify-center text-tertiary shadow-sm active:scale-95"
-          >
-            <SlidersHorizontal className="w-4 h-4 text-tertiary/70" />
-          </button>
+        {/* Search Bar */}
+        <div className="relative flex items-center">
+          <Search className="w-4 h-4 text-tertiary/40 absolute left-3.5 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search dishes, drinks, ingredients..."
+            className="w-full pl-10 pr-4 py-2.5 rounded-full bg-white border border-surface-border text-sm text-tertiary placeholder:text-tertiary/40 focus:outline-none focus:border-primary shadow-sm"
+          />
         </div>
 
         {/* Categories Horizontal Tabs (Streamlit screens 2-4) */}
         <div className="flex gap-2 mt-4 overflow-x-auto no-scrollbar py-1">
-          {categories.map((cat) => {
+          {sortedCategories.map((cat) => {
             const isActive = selectedCategory === cat;
             return (
               <button

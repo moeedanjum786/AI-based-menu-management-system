@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Trash2, Plus, Minus, ArrowRight, ShieldCheck, AlertCircle, Info, RefreshCw, Sparkles, CheckCircle2 } from 'lucide-react';
 import { Header } from '../components/Header';
 import { useCart } from '../context/CartContext';
+import { useToast } from '../context/ToastContext';
 import { formatPKR } from '../utils/formatters';
 import { validateBudgetAPI, swapItemAPI } from '../services/api';
 
@@ -30,10 +31,12 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     setBudgetMode,
     setBudgetAmount,
   } = useCart();
+  const toast = useToast();
 
   // Slider state (PKR 200 to 5000 in steps of 50, matching Streamlit)
   const [sliderVal, setSliderVal] = useState<number>(() => (budgetAmount > 0 ? budgetAmount : 1000));
-  const [budgetConfirmed, setBudgetConfirmed] = useState<boolean>(false);
+  const [budgetConfirmed, setBudgetConfirmed] = useState<boolean>(() => budgetMode === 'set' && budgetAmount > 0);
+  const [justConfirmed, setJustConfirmed] = useState<boolean>(false);
   const [showOverBudgetDialog, setShowOverBudgetDialog] = useState<boolean>(false);
   const [showAlternatives, setShowAlternatives] = useState<boolean>(false);
   const [alternativesList, setAlternativesList] = useState<any[]>([]);
@@ -56,12 +59,16 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     setBudgetAmount(sliderVal);
     setBudgetMode('set');
     setBudgetConfirmed(true);
+    setJustConfirmed(true);
+    setTimeout(() => setJustConfirmed(false), 3000);
 
     if (grandTotal > sliderVal) {
+      toast.warning(`Budget set to ${formatPKR(sliderVal)}. Your order exceeds it by ${formatPKR(grandTotal - sliderVal)}.`);
       // Over budget: fetch alternatives suggestions from API
       setShowOverBudgetDialog(true);
       fetchAlternatives(sliderVal);
     } else {
+      toast.success(`✓ Budget of ${formatPKR(sliderVal)} confirmed! You have ${formatPKR(sliderVal - grandTotal)} remaining.`);
       setShowOverBudgetDialog(false);
     }
   };
@@ -73,36 +80,10 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       if (res && res.alternatives) {
         setAlternativesList(res.alternatives);
       } else {
-        // Fallback alternatives for demonstration
-        setAlternativesList([
-          {
-            replace_item_id: items[0]?.item.id || 1,
-            replace_name: items[0]?.item.name || 'Chicken Karahi',
-            replace_price: items[0]?.item.price || 1200,
-            quantity: items[0]?.quantity || 1,
-            alternative_id: 2,
-            alternative_name: 'Chicken Tikka',
-            alternative_price: 450,
-            category: 'Desi',
-            potential_saving: ((items[0]?.item.price || 1200) - 450) * 1.21,
-            fits_budget: true,
-          },
-          {
-            replace_item_id: items[items.length - 1]?.item.id || 4,
-            replace_name: items[items.length - 1]?.item.name || 'Mint Margarita',
-            replace_price: items[items.length - 1]?.item.price || 350,
-            quantity: items[items.length - 1]?.quantity || 1,
-            alternative_id: 5,
-            alternative_name: 'Fresh Lime Soda',
-            alternative_price: 120,
-            category: 'Beverages',
-            potential_saving: ((items[items.length - 1]?.item.price || 350) - 120) * 1.21,
-            fits_budget: true,
-          },
-        ]);
+        setAlternativesList([]);
       }
     } catch {
-      // ignore
+      setAlternativesList([]);
     } finally {
       setLoadingAlternatives(false);
     }
@@ -125,23 +106,24 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     replaceItem(alt.replace_item_id, {
       id: alt.alternative_id,
       name: alt.alternative_name,
-      description: 'Budget-friendly Chef Alternative',
-      category: alt.category || 'Mains',
+      description: alt.alternative_desc || 'Budget-friendly Chef Alternative',
+      category: alt.category || alt.alternative_cuisine || 'Mains',
       price: alt.alternative_price,
       available: true,
       imageUrl: `/menu_items/${alt.alternative_name.toLowerCase().replace(/\s+/g, '-')}.jpg`,
-      avgRating: 4.5,
-      reviewCount: 45,
-      positiveShare: 90,
+      avgRating: alt.alternative_rating || 4.5,
+      reviewCount: alt.review_count || 45,
+      positiveShare: alt.positive_share || 90,
     });
 
     setShowAlternatives(false);
     setShowOverBudgetDialog(false);
+    toast.success(`Swapped with ${alt.alternative_name}!`);
   };
 
   const handleProceedClick = () => {
     if (budgetMode === 'set' && !budgetConfirmed && items.length > 0) {
-      alert('Please click "Confirm Budget" before placing your order.');
+      toast.warning('Please click "Confirm Budget" before placing your order.');
       return;
     }
     if (isOverBudget && !showOverBudgetDialog) {
@@ -243,7 +225,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
           })}
         </div>
 
-        {/* Bill Breakdown (Subtotal, Tax 16%, Service 5%, Total) */}
+        {/* Bill Breakdown (Subtotal, Tax 18%, Service 5%, Total) */}
         <div className="mt-5 p-4 rounded-card-sm bg-white border border-surface-border shadow-soft">
           <div className="space-y-2 text-xs">
             <div className="flex justify-between text-tertiary/80">
@@ -254,7 +236,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
             </div>
 
             <div className="flex justify-between text-tertiary/80">
-              <span>Tax (16%)</span>
+              <span>Tax (18%)</span>
               <span className="font-semibold text-tertiary font-heading">
                 {formatPKR(taxAmount)}
               </span>
@@ -346,7 +328,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
               />
 
               <div className="text-[10px] text-tertiary/50">
-                Tax 16% + service 5% included
+                Tax 18% + service 5% included
               </div>
 
               {/* Budget Usage Bar */}
@@ -380,13 +362,27 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                 </div>
               )}
 
-              {/* Confirm Budget Button */}
+              {/* Confirm Budget Button with visual feedback */}
               <button
                 onClick={handleConfirmBudget}
-                className="w-full py-2.5 rounded-full border border-surface-border bg-white hover:bg-surface-muted text-xs font-bold text-tertiary flex items-center justify-center gap-1.5 shadow-xs active:scale-98 transition-all"
+                className={`w-full py-2.5 rounded-full border text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs active:scale-98 transition-all ${
+                  budgetConfirmed
+                    ? 'border-emerald-300 bg-emerald-50/80 text-emerald-900 hover:bg-emerald-100'
+                    : 'border-surface-border bg-white hover:bg-surface-muted text-tertiary'
+                }`}
               >
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>Confirm Budget</span>
+                <ShieldCheck
+                  className={`w-4 h-4 transition-transform duration-300 ${
+                    budgetConfirmed ? 'text-emerald-600 scale-110' : 'text-emerald-500'
+                  }`}
+                />
+                <span>
+                  {justConfirmed
+                    ? '✓ Budget Confirmed!'
+                    : budgetConfirmed
+                    ? `✓ Confirmed (PKR ${sliderVal.toLocaleString()}) · Click to Update`
+                    : 'Confirm Budget'}
+                </span>
               </button>
             </div>
           )}
@@ -458,10 +454,10 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                 >
                   <span className="text-xs font-bold block flex items-center justify-center gap-1">
                     <Sparkles className="w-3.5 h-3.5 text-secondary" />
-                    <span>Find Alternatives</span>
+                    <span>See Alternatives</span>
                   </span>
                   <span className="text-[11px] text-secondary font-bold block mt-1">
-                    {showAlternatives ? 'Hide Suggestions' : '🔍 Show Alternatives'}
+                    {showAlternatives ? 'Hide Suggestions' : '🔍 See Alternatives'}
                   </span>
                 </button>
               </div>
@@ -509,13 +505,13 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                         </h4>
                         <div className="flex items-center gap-2 text-xs font-bold text-tertiary mt-0.5">
                           <span className="text-secondary-800">Rs. {alt.alternative_price}</span>
-                          <span className="text-tertiary/40">★ 4.2</span>
-                          <span className="text-[11px] text-tertiary/50">{alt.category}</span>
+                          <span className="text-tertiary/60">★ {alt.alternative_rating ? Number(alt.alternative_rating).toFixed(1) : '4.5'}</span>
+                          <span className="text-[11px] text-tertiary/50">{alt.category || alt.alternative_cuisine}</span>
                         </div>
                       </div>
 
                       <div className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-extrabold">
-                        Save {formatPKR(alt.potential_saving)} | Fits budget
+                        Save {formatPKR(alt.potential_saving ?? alt.total_savings)} | Fits budget
                       </div>
                     </div>
 
@@ -539,7 +535,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 
         <div className="mt-4 p-2.5 rounded-lg bg-surface-muted flex items-start gap-2 text-[11px] text-tertiary/70">
           <Info className="w-4 h-4 text-tertiary/40 flex-shrink-0 mt-0.5" />
-          <span>Budget guard dynamically monitors inclusive total with 16% GST and 5% service charge.</span>
+          <span>Budget guard dynamically monitors inclusive total with 18% GST and 5% service charge.</span>
         </div>
       </main>
 

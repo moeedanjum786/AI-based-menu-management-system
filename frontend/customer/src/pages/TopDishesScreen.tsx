@@ -1,33 +1,75 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Star, Plus, Award } from 'lucide-react';
 import { Header } from '../components/Header';
 import { FloatingCartBar } from '../components/FloatingCartBar';
 import type { MenuItem } from '../types';
 import { formatPKR } from '../utils/formatters';
 import { useCart } from '../context/CartContext';
+import { useTable } from '../context/TableContext';
+import { getDishRanking } from '../services/api';
 
 interface TopDishesScreenProps {
   items: MenuItem[];
+  timeRange?: 'week' | 'month' | 'all';
+  onTimeRangeChange?: (range: 'week' | 'month' | 'all') => void;
   onSelectDish: (dish: MenuItem) => void;
   onOpenCart?: () => void;
 }
 
 export const TopDishesScreen: React.FC<TopDishesScreenProps> = ({
   items,
+  timeRange: propTimeRange,
+  onTimeRangeChange,
   onSelectDish,
   onOpenCart,
 }) => {
-  const [timeRange, setTimeRange] = useState<'week' | 'month' | 'all'>('week');
-  const { addItem } = useCart();
+  const [internalTimeRange, setInternalTimeRange] = useState<'week' | 'month' | 'all'>('week');
+  const timeRange = propTimeRange !== undefined ? propTimeRange : internalTimeRange;
+  const setTimeRange = (r: 'week' | 'month' | 'all') => {
+    if (onTimeRangeChange) {
+      onTimeRangeChange(r);
+    } else {
+      setInternalTimeRange(r);
+    }
+  };
 
-  const sorted = [...items].sort((a, b) => b.avgRating - a.avgRating);
-  const top1 = sorted[0];
-  const top2 = sorted[1];
-  const top3 = sorted[2];
+  const [rankedDishes, setRankedDishes] = useState<MenuItem[]>(items);
+  const [loading, setLoading] = useState<boolean>(false);
+  const { addItem } = useCart();
+  const { restaurant } = useTable();
+
+  useEffect(() => {
+    let isMounted = true;
+    setLoading(true);
+    getDishRanking(timeRange)
+      .then((data) => {
+        if (isMounted) {
+          if (data && data.length > 0) {
+            setRankedDishes(data);
+          } else if (items && items.length > 0) {
+            setRankedDishes([...items].sort((a, b) => b.avgRating - a.avgRating));
+          }
+        }
+      })
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [timeRange, items]);
+
+  const top1 = rankedDishes[0];
+  const top2 = rankedDishes[1];
+  const top3 = rankedDishes[2];
 
   return (
     <div className="min-h-screen bg-[#FFFDF6] pb-36">
-      <Header title="Top Dishes" subtitle="SmartDine · The Royal Mughal Court" />
+      <Header
+        title={restaurant?.name || "The Royal Mughal Court"}
+        subtitle={`Top Dishes & Rankings · Powered by ${restaurant?.platformName || 'SmartDine'}`}
+      />
 
       <main className="max-w-md mx-auto px-4 pt-3">
         {/* Title Header */}
@@ -40,7 +82,7 @@ export const TopDishesScreen: React.FC<TopDishesScreenProps> = ({
             Top Dishes & Culinary Rankings
           </h1>
           <p className="text-xs text-tertiary/60 mt-0.5">
-            Ranked by verified dine-in reviews and guest satisfaction at The Royal Mughal Court.
+            Ranked by verified dine-in reviews and guest satisfaction at {restaurant?.name || 'The Royal Mughal Court'}.
           </p>
         </div>
 
@@ -61,7 +103,14 @@ export const TopDishesScreen: React.FC<TopDishesScreenProps> = ({
           ))}
         </div>
 
-        {/* Hall of Fame Podium (Top 3) */}
+        {loading && (
+          <div className="flex justify-center items-center py-10 text-sm text-tertiary/60 font-semibold">
+            <span className="animate-pulse">Loading live rankings…</span>
+          </div>
+        )}
+
+        {/* Hall of Fame Podium + Leaderboard (hidden while loading) */}
+        {!loading && (<>
         <div className="mt-5 p-4 rounded-card-sm bg-white border border-surface-border shadow-soft">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-1.5 font-bold text-xs text-tertiary">
@@ -197,11 +246,11 @@ export const TopDishesScreen: React.FC<TopDishesScreenProps> = ({
             <h2 className="text-sm font-bold font-heading text-tertiary">
               Full Leaderboard
             </h2>
-            <span className="text-xs text-tertiary/50">5 Qualifying Dishes</span>
+            <span className="text-xs text-tertiary/50">{rankedDishes.length} Qualifying Dishes</span>
           </div>
 
           <div className="space-y-2.5">
-            {sorted.map((item, idx) => (
+            {rankedDishes.map((item, idx) => (
               <div
                 key={item.id}
                 onClick={() => onSelectDish(item)}
@@ -273,6 +322,7 @@ export const TopDishesScreen: React.FC<TopDishesScreenProps> = ({
             </p>
           </div>
         </div>
+        </>) }  {/* end !loading fragment */}
       </main>
 
       {/* Floating Cart Dock Bar */}
