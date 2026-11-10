@@ -55,7 +55,7 @@ const MainCustomerFlow: React.FC = () => {
   const [feedbackSummary, setFeedbackSummary] = useState<any>(null);
   const [selectedCuisineId, setSelectedCuisineId] = useState<number | undefined>(undefined);
 
-  const { isValidTable, setTable, table, restaurant } = useTable();
+  const { isValidTable, setTable, table } = useTable();
   const { items: cartItems } = useCart();
   const toast = useToast();
 

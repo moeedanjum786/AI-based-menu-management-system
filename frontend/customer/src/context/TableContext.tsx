@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { Table, Restaurant } from '../types';
-import { getTables, getTableById, getRestaurantInfo } from '../services/api';
+import { getTables, getRestaurantInfo } from '../services/api';
 
 interface TableContextType {
   restaurant: Restaurant;

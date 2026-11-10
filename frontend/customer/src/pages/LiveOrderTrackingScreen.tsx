@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Clock, CheckCircle2, Flame, Bell, Sparkles, Utensils, ArrowLeft } from 'lucide-react';
+import { Clock, CheckCircle2, Flame, Bell, Sparkles, Utensils } from 'lucide-react';
 import { Header } from '../components/Header';
 import type { Order } from '../types';
 import { getOrder } from '../services/api';
