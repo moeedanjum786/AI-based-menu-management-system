@@ -76,11 +76,8 @@ export const AIChatbotModal: React.FC<AIChatbotModalProps> = ({
               <Sparkles className="w-5 h-5 text-secondary-900" />
             </div>
             <div>
-              <h3 className="font-heading font-black text-sm text-white flex items-center gap-1.5">
+              <h3 className="font-heading font-black text-sm text-white">
                 AI Dining Concierge
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-secondary/20 text-secondary border border-secondary/30 font-semibold uppercase">
-                  PayPal Hackathon
-                </span>
               </h3>
               <p className="text-[11px] text-white/70">
                 Personalized dishes curated to your taste & budget
