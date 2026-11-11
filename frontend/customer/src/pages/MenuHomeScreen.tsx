@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Search } from 'lucide-react';
+import { Search, Sparkles } from 'lucide-react';
 import { Header } from '../components/Header';
 import { DishCard } from '../components/DishCard';
 import { FloatingCartBar } from '../components/FloatingCartBar';
+import { AIChatbotModal } from '../components/AIChatbotModal';
 import type { MenuItem } from '../types';
 import { useCart } from '../context/CartContext';
 import { useTable } from '../context/TableContext';
@@ -33,6 +34,7 @@ export const MenuHomeScreen: React.FC<MenuHomeScreenProps> = ({
 }) => {
   const [internalCategory, setInternalCategory] = useState<string>('All');
   const [internalSearch, setInternalSearch] = useState<string>('');
+  const [isAIChatOpen, setIsAIChatOpen] = useState<boolean>(false);
 
   const selectedCategory = propCategory !== undefined ? propCategory : internalCategory;
   const setSelectedCategory = (cat: string) => {
@@ -134,16 +136,26 @@ export const MenuHomeScreen: React.FC<MenuHomeScreenProps> = ({
           </div>
         </div>
 
-        {/* Search Bar */}
-        <div className="relative flex items-center">
-          <Search className="w-4 h-4 text-tertiary/40 absolute left-3.5 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search dishes, drinks, ingredients..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-full bg-white border border-surface-border text-sm text-tertiary placeholder:text-tertiary/40 focus:outline-none focus:border-primary shadow-sm"
-          />
+        {/* Search Bar & AI Concierge Button */}
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 flex items-center">
+            <Search className="w-4 h-4 text-tertiary/40 absolute left-3.5 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search dishes, drinks, ingredients..."
+              className="w-full pl-10 pr-4 py-2.5 rounded-full bg-white border border-surface-border text-sm text-tertiary placeholder:text-tertiary/40 focus:outline-none focus:border-primary shadow-sm"
+            />
+          </div>
+          <button
+            onClick={() => setIsAIChatOpen(true)}
+            className="px-3.5 py-2.5 rounded-full bg-gradient-to-r from-primary to-primary-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-md hover:opacity-95 active:scale-95 transition-all shrink-0"
+            title="Ask AI Concierge"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-secondary animate-pulse" />
+            <span className="hidden sm:inline">Ask AI</span>
+          </button>
         </div>
 
         {/* Categories Horizontal Tabs (Streamlit screens 2-4) */}
@@ -219,6 +231,16 @@ export const MenuHomeScreen: React.FC<MenuHomeScreenProps> = ({
 
       {/* Floating Cart Dock Bar */}
       <FloatingCartBar onOpenCart={onOpenCart} />
+
+      {/* AI Food Recommendation Modal */}
+      <AIChatbotModal
+        isOpen={isAIChatOpen}
+        onClose={() => setIsAIChatOpen(false)}
+        onSelectDish={(dish) => {
+          setIsAIChatOpen(false);
+          onSelectDish(dish);
+        }}
+      />
     </div>
   );
 };

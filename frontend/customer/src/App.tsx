@@ -10,6 +10,7 @@ import { EmptyCartScreen } from './pages/EmptyCartScreen';
 import { CartScreen } from './pages/CartScreen';
 import { CheckoutScreen } from './pages/CheckoutScreen';
 import { LiveOrderTrackingScreen } from './pages/LiveOrderTrackingScreen';
+import { PaymentScreen } from './pages/PaymentScreen';
 import { RateMealScreen } from './pages/RateMealScreen';
 import { ThankYouScreen } from './pages/ThankYouScreen';
 import { TopDishesScreen } from './pages/TopDishesScreen';
@@ -25,6 +26,7 @@ type AppView =
   | 'dish_detail'
   | 'cart'
   | 'checkout'
+  | 'payment'
   | 'order_tracking'
   | 'rate_meal'
   | 'thank_you'
@@ -52,6 +54,7 @@ const MainCustomerFlow: React.FC = () => {
     } catch {}
     return null;
   });
+  const [confirmedOrderTotal, setConfirmedOrderTotal] = useState<number>(0);
   const [feedbackSummary, setFeedbackSummary] = useState<any>(null);
   const [selectedCuisineId, setSelectedCuisineId] = useState<number | undefined>(undefined);
 
@@ -195,8 +198,23 @@ const MainCustomerFlow: React.FC = () => {
         return (
           <CheckoutScreen
             onBack={() => navigateToView('cart')}
-            onOrderConfirmed={(id) => {
+            onOrderConfirmed={(id, total) => {
               setConfirmedOrderId(id);
+              setConfirmedOrderTotal(total);
+              navigateToView('payment');
+            }}
+          />
+        );
+
+      case 'payment':
+        return (
+          <PaymentScreen
+            orderId={confirmedOrderId || 1042}
+            grandTotal={confirmedOrderTotal}
+            onPaymentComplete={() => {
+              navigateToView('order_tracking');
+            }}
+            onSkipToTracking={() => {
               navigateToView('order_tracking');
             }}
           />

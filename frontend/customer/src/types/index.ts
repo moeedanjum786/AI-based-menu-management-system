@@ -101,6 +101,8 @@ export interface Order {
   serviceCharge: number;
   grandTotal: number;
   specialInstructions?: string;
+  paymentStatus?: 'unpaid' | 'paid' | 'pending' | 'completed';
+  paymentMethod?: 'paypal' | 'cash' | 'card' | string;
   createdAt: string;
 }
 

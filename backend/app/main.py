@@ -852,3 +852,124 @@ def get_rankings(time_range: str = Query("week", description="week, month, or al
             })
         return res
     return []
+
+# ----------------------------------------------------------------
+# 10. POST /api/ai/recommend (AI Dining Concierge)
+# ----------------------------------------------------------------
+class AIRecommendationRequest(BaseModel):
+    query: Optional[str] = ""
+    dietary: Optional[str] = None
+    spiceLevel: Optional[str] = None
+    cuisine: Optional[str] = None
+    maxBudget: Optional[float] = None
+    tableId: Optional[int] = 1
+
+@app.post("/api/ai/recommend")
+def get_ai_recommendations(req: AIRecommendationRequest):
+    from backend.app.services.ai_concierge import recommend_dishes
+    menu_data = get_menu(table_id=req.tableId or 1)
+    available_dishes = menu_data.get("items", [])
+    
+    result = recommend_dishes(
+        user_query=req.query or "",
+        dietary=req.dietary,
+        spice_level=req.spiceLevel,
+        cuisine=req.cuisine,
+        max_budget=req.maxBudget,
+        available_dishes=available_dishes
+    )
+    return result
+
+# ----------------------------------------------------------------
+# 11. PAYPAL & PAYMENT INTEGRATION
+# ----------------------------------------------------------------
+class CreatePayPalOrderInput(BaseModel):
+    orderId: int
+
+class CapturePayPalOrderInput(BaseModel):
+    orderId: int
+    paypalOrderId: str
+
+class SettlePaymentInput(BaseModel):
+    orderId: int
+    paymentMethod: str # 'cash' | 'card' | 'paypal'
+    amount: float
+    transactionReference: Optional[str] = None
+    payerEmail: Optional[str] = None
+
+@app.post("/api/payments/paypal/create-order")
+def api_create_paypal_order(payload: CreatePayPalOrderInput):
+    from backend.app.services.paypal_service import create_paypal_order
+    # Fetch order total from DB or store
+    db_order = execute_query_dict("SELECT grand_total FROM orders WHERE order_id = %s", (payload.orderId,))
+    amount = 500.0
+    if db_order and db_order[0].get("grand_total"):
+        amount = to_float(db_order[0]["grand_total"])
+    elif payload.orderId in ORDERS_STORE:
+        amount = ORDERS_STORE[payload.orderId].get("grandTotal", 500.0)
+
+    res = create_paypal_order(payload.orderId, amount)
+    return res
+
+@app.post("/api/payments/paypal/capture-order")
+def api_capture_paypal_order(payload: CapturePayPalOrderInput):
+    from backend.app.services.paypal_service import capture_paypal_order
+    capture_res = capture_paypal_order(payload.paypalOrderId)
+    
+    if capture_res.get("success"):
+        # Fetch order amount
+        db_order = execute_query_dict("SELECT grand_total FROM orders WHERE order_id = %s", (payload.orderId,))
+        amount = to_float(db_order[0]["grand_total"]) if db_order else 0.0
+
+        # Update orders table
+        execute_query("""
+            UPDATE orders 
+            SET payment_status = 'paid',
+                payment_method = 'paypal'
+            WHERE order_id = %s
+        """, (payload.orderId,))
+
+        # Record in payments table
+        execute_query("""
+            INSERT INTO payments (order_id, payment_method, amount, currency, payment_status, transaction_reference, payer_email)
+            VALUES (%s, 'paypal', %s, 'USD', 'completed', %s, %s)
+        """, (payload.orderId, amount, capture_res.get("captureId"), capture_res.get("payerEmail")))
+
+        if payload.orderId in ORDERS_STORE:
+            ORDERS_STORE[payload.orderId]["paymentStatus"] = "paid"
+            ORDERS_STORE[payload.orderId]["paymentMethod"] = "paypal"
+
+    return capture_res
+
+@app.post("/api/payments/settle")
+def api_settle_payment(payload: SettlePaymentInput):
+    """Handles Cash and Card payment method selection."""
+    method = payload.paymentMethod.lower()
+    status = "completed" if method == "cash" else "pending"
+    
+    # Update orders table
+    execute_query("""
+        UPDATE orders 
+        SET payment_status = %s,
+            payment_method = %s
+        WHERE order_id = %s
+    """, (status, method, payload.orderId))
+
+    # Insert into payments table
+    execute_query("""
+        INSERT INTO payments (order_id, payment_method, amount, currency, payment_status, transaction_reference, payer_email)
+        VALUES (%s, %s, %s, 'PKR', %s, %s, %s)
+    """, (payload.orderId, method, payload.amount, status, payload.transactionReference, payload.payerEmail))
+
+    if payload.orderId in ORDERS_STORE:
+        ORDERS_STORE[payload.orderId]["paymentStatus"] = status
+        ORDERS_STORE[payload.orderId]["paymentMethod"] = method
+
+    return {
+        "success": True,
+        "orderId": payload.orderId,
+        "paymentMethod": method,
+        "paymentStatus": status,
+        "message": f"Payment method recorded as {method.capitalize()}."
+    }
+

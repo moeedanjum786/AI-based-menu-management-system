@@ -251,3 +251,75 @@ export async function getDishRanking(timeRange: string = 'week'): Promise<MenuIt
   }
   return [];
 }
+
+export async function askAIRecommendation(payload: {
+  query?: string;
+  dietary?: string;
+  spiceLevel?: string;
+  cuisine?: string;
+  maxBudget?: number;
+  tableId?: number;
+}): Promise<{ reply: string; dishes: MenuItem[] }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/ai/recommend`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) return res.json();
+  } catch (e) {
+    console.warn('askAIRecommendation API failed:', e);
+  }
+  return {
+    reply: "I'm having a little trouble connecting to our chef. Please browse our royal dishes below!",
+    dishes: [],
+  };
+}
+
+export async function createPayPalOrder(orderId: number): Promise<any> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/payments/paypal/create-order`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId }),
+    });
+    if (res.ok) return res.json();
+  } catch (e) {
+    console.warn('createPayPalOrder API failed:', e);
+  }
+  return { success: false, error: 'Network error' };
+}
+
+export async function capturePayPalOrder(orderId: number, paypalOrderId: string): Promise<any> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/payments/paypal/capture-order`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId, paypalOrderId }),
+    });
+    if (res.ok) return res.json();
+  } catch (e) {
+    console.warn('capturePayPalOrder API failed:', e);
+  }
+  return { success: false, error: 'Network error' };
+}
+
+export async function settlePayment(payload: {
+  orderId: number;
+  paymentMethod: string;
+  amount: number;
+  transactionReference?: string;
+  payerEmail?: string;
+}): Promise<any> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/payments/settle`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) return res.json();
+  } catch (e) {
+    console.warn('settlePayment API failed:', e);
+  }
+  return { success: false, error: 'Network error' };
+}

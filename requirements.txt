@@ -9,3 +9,4 @@ Pillow
 requests
 pandas
 numpy
+google-generativeai

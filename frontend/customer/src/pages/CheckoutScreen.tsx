@@ -9,7 +9,7 @@ import { createOrder } from '../services/api';
 
 interface CheckoutScreenProps {
   onBack: () => void;
-  onOrderConfirmed: (orderId: number) => void;
+  onOrderConfirmed: (orderId: number, grandTotal: number) => void;
 }
 
 export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
@@ -70,8 +70,9 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
         specialInstructions,
       });
       toast.success('Order placed successfully! Transmitting to kitchen...');
+      const orderTotal = grandTotal;
       clearCart();
-      onOrderConfirmed(order.id);
+      onOrderConfirmed(order.id, orderTotal);
     } catch (e) {
       toast.error('Error creating order. Please try again.');
     } finally {
