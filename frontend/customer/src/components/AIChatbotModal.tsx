@@ -239,7 +239,7 @@ export const AIChatbotModal: React.FC<AIChatbotModalProps> = ({
                             {dish.name}
                           </h4>
                           <span className="text-[10px] font-black text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                            ★ {(dish.avgRating || dish.rating || 4.5).toFixed(1)}
+                            ★ {(dish.avgRating ?? 4.5).toFixed(1)}
                           </span>
                         </div>
                         <p className="text-[11px] text-tertiary/60 line-clamp-1 mt-0.5">
