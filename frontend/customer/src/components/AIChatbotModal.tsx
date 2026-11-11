@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Sparkles, X, MessageSquare, Send, Check, Plus, Loader2 } from 'lucide-react';
+import { Sparkles, X, Send, Check, Plus, Loader2 } from 'lucide-react';
 import type { MenuItem } from '../types';
 import { formatPKR } from '../utils/formatters';
-import { askAIRecommendation, AIRecommendationResponse } from '../services/api';
+import { askAIRecommendation } from '../services/api';
+import type { AIRecommendationResponse } from '../services/api';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 
