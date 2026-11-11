@@ -39,9 +39,8 @@ export const AIChatbotModal: React.FC<AIChatbotModalProps> = ({
       const res = await askAIRecommendation({
         query: q || 'Recommend the best dishes for dinner',
         dietary: dietary === 'any' ? undefined : dietary,
-        spice_level: spice === 'any' ? undefined : spice,
-        budget: budget || undefined,
-        limit: 4,
+        spiceLevel: spice === 'any' ? undefined : spice,
+        maxBudget: budget || undefined,
       });
       setRecommendation(res);
     } catch (e) {
@@ -221,12 +220,12 @@ export const AIChatbotModal: React.FC<AIChatbotModalProps> = ({
                   <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
                   <span>Chef AI Recommendation Note</span>
                 </div>
-                <p className="leading-relaxed">{recommendation.explanation}</p>
+                <p className="leading-relaxed">{recommendation.reply}</p>
               </div>
 
               {/* Recommended Dish Cards */}
               <div className="space-y-2.5">
-                {recommendation.recommendations.map((dish) => {
+                {recommendation.dishes.map((dish) => {
                   const inCart = cartItems.find((ci) => ci.item.id === dish.id);
                   return (
                     <div
@@ -242,7 +241,7 @@ export const AIChatbotModal: React.FC<AIChatbotModalProps> = ({
                             {dish.name}
                           </h4>
                           <span className="text-[10px] font-black text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                            ★ {dish.rating.toFixed(1)}
+                            ★ {(dish.avgRating || dish.rating || 4.5).toFixed(1)}
                           </span>
                         </div>
                         <p className="text-[11px] text-tertiary/60 line-clamp-1 mt-0.5">

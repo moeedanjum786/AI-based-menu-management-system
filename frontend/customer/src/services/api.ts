@@ -252,6 +252,11 @@ export async function getDishRanking(timeRange: string = 'week'): Promise<MenuIt
   return [];
 }
 
+export interface AIRecommendationResponse {
+  reply: string;
+  dishes: MenuItem[];
+}
+
 export async function askAIRecommendation(payload: {
   query?: string;
   dietary?: string;
@@ -259,7 +264,7 @@ export async function askAIRecommendation(payload: {
   cuisine?: string;
   maxBudget?: number;
   tableId?: number;
-}): Promise<{ reply: string; dishes: MenuItem[] }> {
+}): Promise<AIRecommendationResponse> {
   try {
     const res = await fetch(`${API_BASE_URL}/ai/recommend`, {
       method: 'POST',
