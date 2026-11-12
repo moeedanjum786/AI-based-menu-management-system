@@ -1,5 +1,6 @@
 import os
 import re
+import difflib
 from typing import List, Dict, Any, Optional
 from dotenv import load_dotenv
 
@@ -15,8 +16,84 @@ def _to_float(val, default=0.0) -> float:
         return default
 
 
+# Canonical food vocabulary for typo and misspelling correction
+CANONICAL_FOOD_TERMS = [
+    "rice", "biryani", "pulao", "fried rice",
+    "chicken", "beef", "mutton", "fish", "tikka", "kabab", "kebab",
+    "karahi", "handi", "nihari", "korma", "steak", "burger", "sandwich",
+    "fries", "nuggets", "pasta", "alfredo", "chowmein", "manchurian",
+    "spring roll", "rolls", "naan", "roti", "bread",
+    "dal", "daal", "makhani", "paneer", "salad", "soup",
+    "vegetarian", "veggie", "vegan",
+    "drink", "drinks", "beverage", "beverages", "juice", "mango", "lime",
+    "soda", "coffee", "margarita", "water", "tea", "shake",
+    "dessert", "desserts", "sweet", "sweets", "brownie", "ice cream",
+    "gulab jamun", "kheer", "cake", "spicy", "mild", "hot", "budget", "cheap"
+]
+
+
+def _correct_fuzzy_tokens(tokens: List[str]) -> List[str]:
+    """
+    Fuzzy spelling normalizer:
+    Maps misspelled tokens like 'raice' -> 'rice', 'chiken'/'chikcne' -> 'chicken',
+    'briyani' -> 'biryani', 'bevrages' -> 'beverages', 'vegitarian' -> 'vegetarian'.
+    """
+    corrected = []
+    for token in tokens:
+        token_clean = token.lower().strip()
+        if not token_clean or len(token_clean) < 3:
+            continue
+        # Direct exact match check
+        if token_clean in CANONICAL_FOOD_TERMS:
+            corrected.append(token_clean)
+            continue
+        # Fuzzy match with 0.72 cutoff threshold
+        matches = difflib.get_close_matches(token_clean, CANONICAL_FOOD_TERMS, n=1, cutoff=0.72)
+        if matches:
+            corrected.append(matches[0])
+        else:
+            corrected.append(token_clean)
+    return corrected
+
+
+def _is_conversational_or_irrelevant(query: str, dietary: Optional[str], spice_level: Optional[str], max_budget: Optional[float]) -> Optional[str]:
+    """
+    Detects pure conversational greetings or completely out-of-scope prompts
+    (e.g., 'hello', 'hi', 'hey', 'who are you', 'how is the weather', 'tell me a joke').
+    If the user has selected buttons (dietary, spice, budget), they still have food intent.
+    """
+    q = (query or "").lower().strip()
+
+    # If user selected button filters, they have intent even if query text is empty/simple
+    if (dietary and dietary != "any") or (spice_level and spice_level != "any") or max_budget:
+        return None
+
+    # Common greetings
+    greetings = ["hello", "hi", "hey", "hola", "salam", "assalam o alaikum", "aoa", "good morning", "good evening", "good afternoon"]
+    if q in greetings or any(q == g for g in greetings):
+        return (
+            "Welcome to The Royal Mughal Court! I am your AI Dining Concierge. "
+            "Tell me what you're craving (e.g. aromatic rice, spicy karahi, vegetarian specialties, or refreshing drinks) "
+            "or use the filters above, and I will recommend our highest-rated dishes for you!"
+        )
+
+    # Completely off-topic inquiries
+    off_topic_indicators = [
+        "weather", "joke", "president", "news", "movie", "song", "who created you",
+        "who are you", "what can you do", "help", "how are you", "coding", "python", "hackathon"
+    ]
+    if any(topic in q for q in off_topic_indicators) and not any(f in q for f in ["food", "dish", "eat", "menu", "drink", "meal"]):
+        return (
+            "I am your dedicated SmartDine Food Concierge for The Royal Mughal Court. "
+            "I specialize in guiding your dining experience! Please let me know your food preferences, dietary needs, "
+            "or budget, and I'll find the perfect dishes from our royal kitchen."
+        )
+
+    return None
+
+
 def _normalise_dietary(raw: Optional[str]) -> Optional[str]:
-    """Map any user input to 'veg' | 'non-veg' | None."""
+    """Map user input to 'veg' | 'non-veg' | None."""
     if not raw:
         return None
     r = raw.lower().strip()
@@ -28,7 +105,7 @@ def _normalise_dietary(raw: Optional[str]) -> Optional[str]:
 
 
 def _normalise_spice(raw: Optional[str]) -> Optional[str]:
-    """Map any user input to 'mild' | 'medium' | 'hot' | None."""
+    """Map user input to 'mild' | 'medium' | 'hot' | None."""
     if not raw:
         return None
     r = raw.lower().strip()
@@ -43,7 +120,6 @@ def _normalise_spice(raw: Optional[str]) -> Optional[str]:
     return None
 
 
-# Explicit non-vegetarian keywords (presence in name or desc disqualifies from veg)
 MEAT_KEYWORDS = [
     "chicken", "beef", "mutton", "fish", "lamb", "prawn", "prawns", "shrimp",
     "kabab", "kebab", "tikka", "karahi", "nihari", "korma", "keema",
@@ -112,12 +188,12 @@ def recommend_dishes(
     available_dishes: List[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
     """
-    Intelligent Recommendation Engine:
-    1. Extracts intent from query.
-    2. Filters strictly by dietary, spice, budget.
-    3. Guarantees balanced culinary diversity (e.g. Mains like Daal Makhani, Spring Rolls, Salads)
-       rather than over-indexing purely on beverages/desserts.
-    4. Generates an appetizing, context-aware explanation.
+    Industrial-Grade RAG Dining Recommendation Engine:
+    - Handles greetings and irrelevant queries gracefully.
+    - Employs fuzzy spelling correction for typos (raice -> rice, chiken -> chicken).
+    - Grounds results strictly in available database menu items.
+    - Strictly obeys dietary, spice, and budget constraints.
+    - Balances cross-cuisine diversity and ranks according to verified customer ratings.
     """
     if not available_dishes:
         return {
@@ -125,31 +201,47 @@ def recommend_dishes(
             "dishes": []
         }
 
-    q_lower = (user_query or "").lower().strip()
+    raw_query = user_query or ""
+    q_lower = raw_query.lower().strip()
 
-    # ── 1. Intent Extraction from Text Query ───────────────────────────────
+    # ── 1. Guardrail Check for Greetings & Irrelevant Prompts ───────────────
+    conversational_reply = _is_conversational_or_irrelevant(q_lower, dietary, spice_level, max_budget)
+    if conversational_reply:
+        # For a friendly greeting, show the top house specialities
+        top_specials = sorted(available_dishes, key=lambda d: _to_float(d.get("avgRating") or d.get("rating"), 4.0), reverse=True)[:3]
+        return {
+            "reply": conversational_reply,
+            "dishes": top_specials
+        }
+
+    # ── 2. Spelling Normalization & Token Correction ───────────────────────
+    raw_tokens = re.findall(r'[a-zA-Z0-9]+', q_lower)
+    corrected_tokens = _correct_fuzzy_tokens(raw_tokens)
+    normalized_query = " ".join(corrected_tokens)
+
+    # ── 3. Extract Intent (Dietary, Spice, Budget, Concept) ────────────────
     dietary = _normalise_dietary(dietary)
     if not dietary:
-        if any(w in q_lower for w in ["vegetarian", " veg ", "veggie", "vegan", "without chicken", "no meat", "without meat"]):
+        if any(w in normalized_query for w in ["vegetarian", "veg", "veggie", "vegan", "without chicken", "no meat"]):
             dietary = "veg"
-        elif any(w in q_lower for w in ["non-veg", "non veg", "nonveg", "meat", "chicken", "beef", "mutton", "fish"]):
+        elif any(w in normalized_query for w in ["non veg", "nonveg", "meat", "chicken", "beef", "mutton", "fish"]):
             dietary = "non-veg"
 
     spice_level = _normalise_spice(spice_level)
     if not spice_level:
-        if any(w in q_lower for w in ["mild", "not spicy", "light spice", "no spice", "sweet"]):
+        if any(w in normalized_query for w in ["mild", "not spicy", "light spice", "no spice", "sweet"]):
             spice_level = "mild"
-        elif any(w in q_lower for w in ["extra spicy", "very spicy", "extra hot", "very hot"]):
+        elif any(w in normalized_query for w in ["extra spicy", "very spicy", "extra hot", "very hot", "fiery"]):
             spice_level = "hot"
-        elif any(w in q_lower for w in ["spicy", "hot", "fiery"]):
+        elif any(w in normalized_query for w in ["spicy", "hot"]):
             spice_level = "hot"
-        elif "medium" in q_lower:
+        elif "medium" in normalized_query:
             spice_level = "medium"
 
     if not max_budget:
         budget_match = re.search(
             r'(?:under|below|max|within|less than|budget)\s*(?:pkr|rs\.?|rupees?)?\s*([\d,]+)',
-            q_lower
+            normalized_query
         )
         if budget_match:
             try:
@@ -158,12 +250,10 @@ def recommend_dishes(
                 pass
 
     concept_keywords: List[str] = []
+    user_explicitly_wants_drinks = any(w in normalized_query for w in ["drink", "drinks", "beverage", "beverages", "juice", "coffee", "margarita", "soda", "water", "shake"])
+    user_explicitly_wants_sweets = any(w in normalized_query for w in ["dessert", "desserts", "sweet", "sweets", "brownie", "ice cream", "gulab jamun", "kheer", "cake"])
 
-    # Check if user explicitly asked for drinks or sweets
-    user_explicitly_wants_drinks = any(w in q_lower for w in ["drink", "beverage", "juice", "coffee", "margarita", "soda", "water", "shake", "refreshing"])
-    user_explicitly_wants_sweets = any(w in q_lower for w in ["dessert", "sweet", "ice cream", "brownie", "gulab jamun", "kheer", "cake"])
-
-    if any(w in q_lower for w in ["rice", "biryani", "chawal", "pulao", "fried rice"]):
+    if any(w in normalized_query for w in ["rice", "biryani", "fried rice", "pulao"]):
         concept_keywords.extend(["rice", "biryani", "fried rice"])
 
     if user_explicitly_wants_drinks:
@@ -172,21 +262,20 @@ def recommend_dishes(
     if user_explicitly_wants_sweets:
         concept_keywords.extend(["dessert", "desserts", "sweet", "brownie", "ice cream", "gulab jamun", "kheer"])
 
-    if any(w in q_lower for w in ["bbq", "grill", "tikka", "kabab", "kebab", "charcoal"]):
+    if any(w in normalized_query for w in ["bbq", "grill", "tikka", "kabab", "kebab"]):
         concept_keywords.extend(["bbq", "tikka", "kabab", "kebab", "grilled"])
 
-    if any(w in q_lower for w in ["burger", "fast food", "fries", "sandwich", "nuggets"]):
+    if any(w in normalized_query for w in ["burger", "fast food", "fries", "sandwich", "nuggets"]):
         concept_keywords.extend(["burger", "fast food", "fries", "sandwich", "nuggets"])
 
-    # General search tokens from query
     stop_words = {
         "i", "want", "like", "some", "need", "give", "show", "me", "a", "an", "the",
         "to", "and", "or", "for", "with", "without", "please", "can", "have", "something",
         "good", "best", "food", "dish", "dishes", "item", "items", "recommend", "suggestion"
     }
-    query_tokens = [w for w in re.findall(r'[a-zA-Z0-9]+', q_lower) if len(w) > 2 and w not in stop_words]
+    meaningful_tokens = [w for w in corrected_tokens if len(w) > 2 and w not in stop_words]
 
-    # ── 2. Candidate Filtering & Relevance Scoring ──────────────────────────
+    # ── 4. Candidate Grounding & Composite Scoring ──────────────────────────
     matched_candidates = []
     relaxed_candidates = []
 
@@ -198,18 +287,18 @@ def recommend_dishes(
         cat = (dish.get("category") or "").lower()
         desc = (dish.get("description") or "").lower()
 
-        # ── Budget Filter (Strict) ───────────────────────────────────────────
+        # Strict Budget Filter
         if max_budget and max_budget > 0 and price > max_budget:
             continue
 
-        # ── Dietary Filter (Strict) ──────────────────────────────────────────
+        # Strict Dietary Filter
         is_veg = _is_veg_dish(dish)
         if dietary == "veg" and not is_veg:
             continue
         if dietary == "non-veg" and is_veg:
             pass
 
-        # ── Spice Match ──────────────────────────────────────────────────────
+        # Spice Level Filter
         dish_spice = _spice_score(dish)
         spice_matches = True
         if spice_level == "mild" and dish_spice == "hot":
@@ -217,35 +306,33 @@ def recommend_dishes(
         elif spice_level == "hot" and dish_spice == "mild":
             spice_matches = False
 
-        # ── Relevance Boost from Query & Concepts ────────────────────────────
+        # Relevance Scoring from normalized terms & concepts
         relevance_score = 0.0
 
         for ck in concept_keywords:
             if ck in name:
-                relevance_score += 25.0
+                relevance_score += 30.0
             elif ck in cat:
-                relevance_score += 20.0
+                relevance_score += 22.0
             elif ck in desc:
-                relevance_score += 12.0
-
-        for token in query_tokens:
-            if token in name:
                 relevance_score += 15.0
-            elif token in cat:
-                relevance_score += 8.0
-            elif token in desc:
-                relevance_score += 5.0
 
-        # Meal / Savory Category Boost:
-        # If user asks for vegetarian dining without explicitly asking for a drink or dessert,
-        # give a hearty boost to actual savory dishes (Desi BBQ/Dal, Chinese/Spring Rolls, Salads, Sides)
+        for token in meaningful_tokens:
+            if token in name:
+                relevance_score += 20.0
+            elif token in cat:
+                relevance_score += 10.0
+            elif token in desc:
+                relevance_score += 6.0
+
+        # Meal & Savory Priority: Avoid drowning vegetarian requests with only drinks
         meal_boost = 0.0
         is_beverage_or_dessert = cat in ["beverages", "desserts", "drinks", "sweets"]
         if not user_explicitly_wants_drinks and not user_explicitly_wants_sweets:
             if not is_beverage_or_dessert:
-                meal_boost += 14.0  # Strongly favor hearty meal items (e.g. Dal Makhani, Spring Rolls, Salads)
+                meal_boost += 14.0
             else:
-                meal_boost -= 4.0   # Demote drinks/sweets so they don't drown out main dishes
+                meal_boost -= 4.0
 
         badge_boost = 0.0
         if dish.get("isTopPick") or dish.get("badgeLabel") in ("BEST SELLER", "TOP RATED"):
@@ -254,22 +341,19 @@ def recommend_dishes(
             badge_boost += 3.0
 
         total_score = relevance_score + (rating * 8.0) + (pos_share * 0.08) + meal_boost + badge_boost
-
-        candidate_record = (total_score, relevance_score, rating, cat, dish)
+        record = (total_score, relevance_score, rating, cat, dish)
 
         if spice_matches:
-            matched_candidates.append(candidate_record)
+            matched_candidates.append(record)
         else:
-            relaxed_candidates.append(candidate_record)
+            relaxed_candidates.append(record)
 
-    # ── 3. Candidate Pool & Category Diversity Selection ───────────────────
-    has_specific_concept = bool(concept_keywords or query_tokens)
-
-    if has_specific_concept:
+    # ── 5. Category Diversity & Selection ──────────────────────────────────
+    has_specific_intent = bool(concept_keywords or meaningful_tokens)
+    if has_specific_intent:
         strictly_relevant = [c for c in matched_candidates if c[1] > 0]
         if not strictly_relevant:
             strictly_relevant = [c for c in relaxed_candidates if c[1] > 0]
-
         pool = strictly_relevant if strictly_relevant else (matched_candidates or relaxed_candidates)
     else:
         pool = matched_candidates if matched_candidates else relaxed_candidates
@@ -277,14 +361,12 @@ def recommend_dishes(
     if not pool:
         pool = [(float(d.get("avgRating") or 4.0) * 10, 0.0, float(d.get("avgRating") or 4.0), d.get("category", ""), d) for d in available_dishes]
 
-    # Sort descending by score
     pool.sort(key=lambda x: (x[0], x[2]), reverse=True)
 
-    # Diversity enforcement: ensure up to 4 items represent multiple cuisine categories
+    # Guarantee cross-cuisine diversity in top recommendations
     top_dishes = []
     seen_categories = set()
 
-    # Pass 1: Select top items from distinct categories (e.g. 1 Desi, 1 Chinese, 1 Continental/Fast food, 1 Beverage/Dessert)
     for item in pool:
         cat_name = item[3]
         if cat_name not in seen_categories:
@@ -293,7 +375,6 @@ def recommend_dishes(
         if len(top_dishes) >= 4:
             break
 
-    # Pass 2: If we have fewer than 4 dishes (e.g. user selected a specific cuisine filter), fill from remaining top scoring
     if len(top_dishes) < 4:
         for item in pool:
             if item[4] not in top_dishes:
@@ -301,8 +382,15 @@ def recommend_dishes(
             if len(top_dishes) >= 4:
                 break
 
-    # ── 4. Generate Engaging Explanation ───────────────────────────────────
-    reply = generate_explanation(user_query, top_dishes, dietary, spice_level, max_budget)
+    # ── 6. RAG Prompt Synthesis with Strict Rules ───────────────────────────
+    reply = generate_grounded_rag_explanation(
+        user_query=raw_query,
+        normalized_query=normalized_query,
+        top_dishes=top_dishes,
+        dietary=dietary,
+        spice_level=spice_level,
+        max_budget=max_budget
+    )
 
     return {
         "reply": reply,
@@ -310,16 +398,30 @@ def recommend_dishes(
     }
 
 
-def generate_explanation(
+def generate_grounded_rag_explanation(
     user_query: str,
+    normalized_query: str,
     top_dishes: List[Dict[str, Any]],
     dietary: Optional[str],
     spice_level: Optional[str],
     max_budget: Optional[float]
 ) -> str:
-    """Generate an appetizing, context-aware dining recommendation."""
+    """
+    Strict RAG Explanation Synthesis:
+    Follows enterprise RAG constraints:
+    1. Relies ONLY on the supplied dishes data. Never invents menu items or prices.
+    2. Directly answers the diner's request with appetizing culinary warmth.
+    3. Handles typos cleanly without correcting the user condescendingly.
+    4. Explains why each selected dish matches their dietary, spice, or cuisine request.
+    """
     if not top_dishes:
-        return "I couldn't find an exact match for those specific preferences, but I invite you to explore our house specialties on the menu below!"
+        return "I could not find an exact match for those specific preferences in our kitchen, but please explore our full menu below!"
+
+    # Grounded Sources Document List
+    sources_text = "\n".join([
+        f"[Dish {idx+1}]: {d['name']} | Category: {d.get('category', 'Specialty')} | Price: PKR {d['price']} | Rating: {_to_float(d.get('avgRating') or d.get('rating'), 4.5):.1f} Stars | Details: {d.get('description', '')}"
+        for idx, d in enumerate(top_dishes)
+    ])
 
     if GEMINI_API_KEY:
         try:
@@ -327,59 +429,54 @@ def generate_explanation(
             genai.configure(api_key=GEMINI_API_KEY)
             model = genai.GenerativeModel("gemini-1.5-flash")
 
-            dish_summaries = "; ".join([
-                f"{d['name']} ({d.get('category', 'Dish')}, PKR {d['price']}, ⭐{_to_float(d.get('avgRating') or d.get('rating'), 4.5):.1f})"
-                for d in top_dishes
-            ])
+            system_instruction_prompt = f"""\
+You are the AI Dining Concierge for 'The Royal Mughal Court' restaurant on the SmartDine platform.
+You answer guest inquiries and recommend dishes using ONLY the verified menu items supplied in the [RETRIEVED DISHES] block below.
 
-            prefs = []
-            if dietary == "veg":
-                prefs.append("pure vegetarian across our diverse cuisine categories (curries, appetizers, sides, desserts)")
-            elif dietary == "non-veg":
-                prefs.append("non-vegetarian")
-            if spice_level:
-                prefs.append(f"{spice_level} spice")
-            if max_budget:
-                prefs.append(f"budget under PKR {int(max_budget)}")
+Rules:
+1. Use only facts contained in the [RETRIEVED DISHES]. Never invent dishes, ingredients, or prices not present in the list.
+2. The user query may contain spelling mistakes (e.g. 'raice' for rice, 'chiken' for chicken). Seamlessly understand their intended food item without pointing out their typo.
+3. If the user asked for vegetarian dishes, highlight how these selections are 100% vegetarian.
+4. If the user asked for rice, beverages, or specific cuisines, explicitly mention how the recommended dishes satisfy that craving.
+5. Never promise an item or customization not supported by the dishes provided.
+6. Be concise, polite, and appetizing: deliver a warm 2-sentence dining recommendation.
+7. Do not use markdown bolding (no asterisks). Keep formatting clean and readable for mobile.
 
-            pref_str = ", ".join(prefs) if prefs else "diner request"
+[RETRIEVED DISHES]:
+{sources_text}
 
-            prompt = (
-                f"You are the friendly AI dining concierge at 'The Royal Mughal Court'. "
-                f"A guest asked: \"{user_query or 'What do you recommend?'}\". "
-                f"Preferences: {pref_str}. "
-                f"You picked these exact dishes from the menu: {dish_summaries}. "
-                f"Write a warm, concise 2-sentence response directly addressing what they asked for. "
-                f"If they asked for vegetarian, highlight the rich savory options across cuisines (like Daal Makhani, Spring Rolls, Caesar Salad) along with accompaniments. "
-                f"Do not use markdown bolding (no asterisks). Keep it inviting, polite, and appetizing."
-            )
-            response = model.generate_content(prompt)
+Guest Query: "{user_query}"
+Normalized Intent: "{normalized_query}"
+Preferences: Dietary={dietary or 'Any'}, Spice={spice_level or 'Any'}, Budget={f'Under PKR {int(max_budget)}' if max_budget else 'Any'}
+"""
+            response = model.generate_content(system_instruction_prompt)
             if response and response.text:
                 return response.text.replace("*", "").strip()
         except Exception as e:
-            print(f"Gemini generation error, falling back to dynamic template: {e}")
+            print(f"Gemini RAG synthesis error, using grounded fallback: {e}")
 
+    # Grounded Rule-Based Fallback
     top = top_dishes[0]
     top_name = top["name"]
     top_rating = _to_float(top.get("avgRating") or top.get("rating"), 4.5)
+    second_name = top_dishes[1]["name"] if len(top_dishes) > 1 else ""
 
-    q_lower = (user_query or "").lower()
-
-    if dietary == "veg":
-        second_name = top_dishes[1]["name"] if len(top_dishes) > 1 else ""
-        return f"For a delightful vegetarian dining experience, I have curated popular savory dishes across our cuisines, including our {top_name} (rated {top_rating:.1f} stars){' and ' + second_name if second_name else ''}, all 100% meat-free and bursting with authentic flavor."
-
-    if any(w in q_lower for w in ["rice", "biryani", "fried rice"]):
-        if len(top_dishes) > 1:
-            return f"For a satisfying rice dish, I highly recommend our {top_name} (rated {top_rating:.1f} stars) and {top_dishes[1]['name']}, both freshly prepared with fragrant basmati and rich seasoning."
+    if any(w in normalized_query for w in ["rice", "biryani", "fried rice"]):
+        if second_name:
+            return f"For satisfying rice dishes, I recommend our {top_name} (rated {top_rating:.1f} stars) and {second_name}, prepared with aromatic basmati rice and signature seasonings."
         return f"For aromatic rice, our top choice is {top_name} (rated {top_rating:.1f} stars), cooked to royal perfection!"
 
-    if any(w in q_lower for w in ["drink", "beverage", "juice", "coffee", "soda", "water"]):
-        if len(top_dishes) > 1:
-            return f"To refresh your palate, try our popular {top_name} or {top_dishes[1]['name']}, chilled and served fresh to order."
+    if any(w in normalized_query for w in ["drink", "drinks", "beverage", "beverages", "juice", "coffee", "soda", "water"]):
+        if second_name:
+            return f"To refresh your palate, try our popular {top_name} or {second_name}, chilled and served fresh to order."
         return f"To quench your thirst, our guest-favorite {top_name} (rated {top_rating:.1f} stars) is freshly prepared and wonderfully refreshing."
 
-    if len(top_dishes) > 1:
-        return f"Based on your preferences, our top recommendations are {top_name} (rated {top_rating:.1f} stars) and {top_dishes[1]['name']}, freshly made to order and rated best by our guests."
+    if dietary == "veg":
+        if second_name:
+            return f"For a rich vegetarian meal, our chef recommends {top_name} (rated {top_rating:.1f} stars) and {second_name}, crafted with fresh vegetables, spices, and zero meat."
+        return f"For a delicious vegetarian selection, our top recommendation is {top_name} (rated {top_rating:.1f} stars)."
 
-    return f"I recommend our {top_name} (rated {top_rating:.1f} stars), one of our finest royal dishes prepared fresh for your table."
+    if second_name:
+        return f"Based on your preferences, our top picks are {top_name} (rated {top_rating:.1f} stars) and {second_name}, both freshly made to order and rated highest by our guests."
+
+    return f"I recommend our {top_name} (rated {top_rating:.1f} stars), prepared fresh for your table."
