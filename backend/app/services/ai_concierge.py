@@ -68,6 +68,7 @@ SYNONYM_MAP: Dict[str, str] = {
     "beff": "beef", "beaf": "beef", "bee": "beef",
     # Mutton / Urdu
     "monton": "mutton", "muton": "mutton", "gosht": "mutton", "goosht": "mutton",
+    "ghost": "mutton", "ghosht": "mutton", "gosht": "mutton", "gost": "mutton",
     # Fish / Urdu
     "fisch": "fish", "machli": "fish", "machali": "fish", "maachli": "fish",
     # Rice
@@ -113,7 +114,7 @@ SYNONYM_MAP: Dict[str, str] = {
     "sabzee": "vegetarian",
     # Desserts
     "deserts": "desserts", "dessert": "desserts", "desrt": "desserts",
-    "meetha": "desserts", "mitha": "desserts",
+    "meetha": "desserts", "mitha": "desserts", "metha": "desserts", "meethai": "desserts", "mithai": "desserts",
     # Brownie
     "brwonie": "brownie", "browny": "brownie",
     # Ice Cream
@@ -499,18 +500,23 @@ def recommend_dishes(
     )
     if conversational_reply:
         is_off_topic = any(kw in q_lower for kw in OFF_TOPIC_KEYWORDS)
-        if is_off_topic:
-            # For strictly off-topic queries, do not attach dishes; return a clear graceful guidance message
-            return {
-                "reply": conversational_reply,
-                "dishes": []
-            }
-        # For pure greetings (e.g. "hi", "hello"), introduce the dining service along with the top 3 house specials
+        # Sort top-rated specials to suggest as alternatives
         top_specials = sorted(
             available_dishes,
             key=lambda d: _to_float(d.get("avgRating") or d.get("rating"), 4.0),
             reverse=True,
         )[:3]
+        if is_off_topic:
+            # Deliver the guidance message first, and clearly introduce the top dishes
+            full_reply = (
+                f"{conversational_reply} "
+                "I am unable to process non-dining requests, but please explore our highest-rated dishes below!"
+            )
+            return {
+                "reply": full_reply,
+                "dishes": top_specials
+            }
+        # For greetings
         return {"reply": conversational_reply, "dishes": top_specials}
 
     # ── 2. Spelling normalisation ──────────────────────────────────────────
