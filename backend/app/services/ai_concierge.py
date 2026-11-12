@@ -222,7 +222,9 @@ def _correct_fuzzy_tokens(tokens: List[str]) -> List[str]:
 # ══════════════════════════════════════════════════════════════════════════════
 
 # Tokens that signal food intent even inside a greeting (e.g. "hi I want biryani")
+# Includes Urdu transliterations so "gosht wala kuch do" is correctly parsed as food
 FOOD_INTENT_TOKENS: set = {
+    # English food terms
     "rice", "biryani", "chicken", "beef", "mutton", "fish", "burger",
     "pasta", "naan", "karahi", "tikka", "kabab", "kebab", "curry",
     "dal", "daal", "salad", "steak", "fries", "nuggets", "chowmein",
@@ -231,6 +233,22 @@ FOOD_INTENT_TOKENS: set = {
     "eat", "food", "meal", "dish", "menu", "hungry", "craving", "spicy",
     "mild", "vegetarian", "veg", "veggie", "non-veg", "nonveg",
     "recommend", "suggest", "order",
+    # Urdu transliterations
+    "gosht", "goosht",          # mutton / meat
+    "machli", "machali",        # fish
+    "gosht", "murgh",           # meat / chicken
+    "biryaani", "biriani",      # biryani variants
+    "chai",                     # tea
+    "pani", "paani",            # water
+    "meetha", "mitha",          # sweets / desserts
+    "sabzi", "sabjzi", "sabzee",# vegetables / vegetarian
+    "khana", "khaana",          # food / meal
+    "kuch", "wala",             # "something" / "one with" — context markers
+    "do", "dena", "chahiye", "chahie",  # "give me" / "I want" markers
+    "acha", "accha",            # "good" — signals food quality search
+    "desi", "deshi",            # local/traditional food
+    "masala", "mirch",          # spices
+    "karahi", "handi",
 }
 
 # Pure greeting phrases (no food intent implied)
@@ -480,11 +498,19 @@ def recommend_dishes(
         q_lower, norm_dietary, norm_spice, budget_val
     )
     if conversational_reply:
+        # Always return top-rated house specials alongside the redirect/greeting message
         top_specials = sorted(
             available_dishes,
             key=lambda d: _to_float(d.get("avgRating") or d.get("rating"), 4.0),
             reverse=True,
         )[:3]
+        # For off-topic (not greeting), append a helpful menu teaser
+        is_off_topic = any(kw in q_lower for kw in OFF_TOPIC_KEYWORDS)
+        if is_off_topic:
+            conversational_reply += (
+                " In the meantime, here are our top-rated dishes of the day — "
+                "perhaps something catches your eye!"
+            )
         return {"reply": conversational_reply, "dishes": top_specials}
 
     # ── 2. Spelling normalisation ──────────────────────────────────────────
@@ -579,6 +605,14 @@ def recommend_dishes(
            ["karahi", "handi", "nihari", "korma"]):
         concept_keywords += ["karahi", "handi", "nihari", "korma"]
 
+    if any(w in normalized_query for w in
+           ["mutton", "gosht", "beef", "meat", "lamb"]):
+        concept_keywords += ["mutton", "beef", "karahi", "steak", "kabab"]
+
+    if any(w in normalized_query for w in
+           ["fish", "seafood", "prawn", "machli"]):
+        concept_keywords += ["fish", "fish and chips"]
+
     # Meaningful tokens (non-stopword, length > 2)
     _STOP = {
         "i", "want", "like", "some", "need", "give", "show", "me", "a", "an",
@@ -586,7 +620,7 @@ def recommend_dishes(
         "have", "something", "good", "best", "food", "dish", "dishes", "item",
         "items", "recommend", "suggestion", "get", "just", "also", "any",
         "do", "you", "my", "is", "are", "was", "it", "this", "that", "not",
-        "no", "yes",
+        "no", "yes", "wala", "wali", "wale", "kuch", "chahiye", "chahie", "dena", "lo", "bhi", "koi"
     }
     meaningful_tokens = [
         w for w in corrected_tokens if len(w) > 2 and w not in _STOP
@@ -892,6 +926,20 @@ def _rule_based_fallback(
         return (
             f"To refresh your palate, we recommend our {picks} — "
             f"chilled and served fresh to order.{spice_note}"
+        )
+
+    if any(w in normalized_query for w in ["dessert", "desserts", "sweet", "sweets", "meetha", "brownie", "kheer", "ice cream", "gulab jamun"]):
+        picks = " and ".join(filter(None, [top_name, second]))
+        return (
+            f"For something sweet to conclude your meal, our guest-favorites are {picks} — "
+            f"freshly crafted and wonderfully satisfying.{spice_note}"
+        )
+
+    if any(w in normalized_query for w in ["mutton", "gosht", "beef", "meat"]):
+        picks = " and ".join(filter(None, [top_name, second]))
+        return (
+            f"For succulent meat specialties, we recommend our {picks} — "
+            f"slow-cooked to tender perfection with authentic spices.{spice_note}"
         )
 
     if dietary == "veg":

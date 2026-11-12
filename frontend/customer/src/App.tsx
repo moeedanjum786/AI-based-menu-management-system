@@ -39,6 +39,7 @@ const MainCustomerFlow: React.FC = () => {
   const [activeNavTab, setActiveNavTab] = useState<NavTab>('menu');
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
+  const [isMenuLoading, setIsMenuLoading] = useState<boolean>(true);
   const [selectedDish, setSelectedDish] = useState<MenuItem | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -76,13 +77,18 @@ const MainCustomerFlow: React.FC = () => {
   // Load menu whenever the resolved table or cuisine filter changes
   useEffect(() => {
     if (!table) return;
-    getMenu(table.id, selectedCuisineId).then((res) => {
-      setMenuItems(res.items);
-      setCategories(res.categories);
-      if (res.items.length > 0 && !selectedDish) {
-        setSelectedDish(res.items[0]);
-      }
-    });
+    setIsMenuLoading(true);
+    getMenu(table.id, selectedCuisineId)
+      .then((res) => {
+        setMenuItems(res.items);
+        setCategories(res.categories);
+        if (res.items.length > 0 && !selectedDish) {
+          setSelectedDish(res.items[0]);
+        }
+      })
+      .finally(() => {
+        setIsMenuLoading(false);
+      });
   }, [table?.id, selectedCuisineId]);
 
   const handleSelectDish = (dish: MenuItem) => {
@@ -165,6 +171,7 @@ const MainCustomerFlow: React.FC = () => {
             onSearchChange={setSearchQuery}
             onSelectDish={handleSelectDish}
             onOpenCart={() => setCurrentView('cart')}
+            isLoading={isMenuLoading}
           />
         );
 

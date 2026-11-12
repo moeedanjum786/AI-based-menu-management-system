@@ -20,6 +20,7 @@ interface MenuHomeScreenProps {
   onSearchChange?: (query: string) => void;
   onSelectDish: (dish: MenuItem) => void;
   onOpenCart: () => void;
+  isLoading?: boolean;
 }
 
 export const MenuHomeScreen: React.FC<MenuHomeScreenProps> = ({
@@ -31,6 +32,7 @@ export const MenuHomeScreen: React.FC<MenuHomeScreenProps> = ({
   onSearchChange,
   onSelectDish,
   onOpenCart,
+  isLoading = false,
 }) => {
   const [internalCategory, setInternalCategory] = useState<string>('All');
   const [internalSearch, setInternalSearch] = useState<string>('');
@@ -181,43 +183,61 @@ export const MenuHomeScreen: React.FC<MenuHomeScreenProps> = ({
 
         {/* Menu Items - Grouped by Category (Streamlit Layout) */}
         <div className="mt-6 space-y-8">
-          {categoriesPresent.map((catName) => {
-            const itemsInCat = filteredItems.filter((i) => i.category === catName);
-            if (itemsInCat.length === 0) return null;
+          {isLoading && items.length === 0 ? (
+            <div className="text-center py-16 bg-white rounded-2xl border border-surface-border shadow-soft p-6">
+              <div className="relative w-14 h-14 mx-auto mb-4">
+                <span className="absolute inset-0 rounded-full border-4 border-primary/20 animate-ping" />
+                <span className="absolute inset-1 rounded-full border-4 border-t-primary border-r-transparent border-b-transparent border-l-transparent animate-spin" />
+                <div className="absolute inset-0 flex items-center justify-center text-xl">
+                  👨‍🍳
+                </div>
+              </div>
+              <h3 className="text-sm font-black font-heading text-primary">
+                Waking Up Royal Kitchen...
+              </h3>
+              <p className="text-xs text-tertiary/70 mt-1.5 max-w-xs mx-auto leading-relaxed">
+                Connecting to cloud server and loading authentic dishes. Please hold on for a moment!
+              </p>
+            </div>
+          ) : (
+            categoriesPresent.map((catName) => {
+              const itemsInCat = filteredItems.filter((i) => i.category === catName);
+              if (itemsInCat.length === 0) return null;
 
-            return (
-              <section key={catName}>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <span className="text-primary text-lg">🍴</span>
-                    <h2 className="text-base font-extrabold font-heading text-tertiary">
-                      {catName}
-                    </h2>
+              return (
+                <section key={catName}>
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-primary text-lg">🍴</span>
+                      <h2 className="text-base font-extrabold font-heading text-tertiary">
+                        {catName}
+                      </h2>
+                    </div>
+                    <span className="text-xs font-semibold text-tertiary/50">
+                      {itemsInCat.length} {itemsInCat.length === 1 ? 'item' : 'items'}
+                    </span>
                   </div>
-                  <span className="text-xs font-semibold text-tertiary/50">
-                    {itemsInCat.length} {itemsInCat.length === 1 ? 'item' : 'items'}
-                  </span>
-                </div>
 
-                <div className="space-y-3">
-                  {itemsInCat.map((dish) => {
-                    const inCart = cartItems.find((ci) => ci.item.id === dish.id);
-                    return (
-                      <DishCard
-                        key={dish.id}
-                        item={dish}
-                        onSelect={onSelectDish}
-                        onAddToCart={() => addItem(dish)}
-                        currentQuantity={inCart?.quantity || 0}
-                      />
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
+                  <div className="space-y-3">
+                    {itemsInCat.map((dish) => {
+                      const inCart = cartItems.find((ci) => ci.item.id === dish.id);
+                      return (
+                        <DishCard
+                          key={dish.id}
+                          item={dish}
+                          onSelect={onSelectDish}
+                          onAddToCart={() => addItem(dish)}
+                          currentQuantity={inCart?.quantity || 0}
+                        />
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })
+          )}
 
-          {filteredItems.length === 0 && (
+          {!isLoading && filteredItems.length === 0 && (
             <div className="text-center py-12 bg-white rounded-card-sm border border-surface-border">
               <span className="text-3xl block mb-2">🍽️</span>
               <h3 className="text-sm font-bold text-tertiary">No dishes found</h3>
