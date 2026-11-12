@@ -1,75 +1,211 @@
-# 🍽️ Smart Menu System
+# 🍽️ SmartDine — AI-Powered Dining Concierge & Seamless PayPal Table Checkout
 
-AI-Powered Smart Menu & Order Management System for Pakistani Restaurant Chains
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![PayPal](https://img.shields.io/badge/Payments-PayPal%20Sandbox-00457C?logo=paypal)](https://developer.paypal.com)
+[![Google Gemini](https://img.shields.io/badge/AI-Google%20Gemini%201.5%20Flash-4285F4?logo=google)](https://ai.google.dev/)
+[![Render](https://img.shields.io/badge/Backend-Render-46E3B7?logo=render)](https://render.com)
+[![Netlify](https://img.shields.io/badge/Frontend-Netlify-00C7B7?logo=netlify)](https://www.netlify.com/)
 
-## Brand and Menu Images
+> **Built for the Global PayPal Hackathon: Build What's Next with PayPal and AI**  
+> An intelligent in-restaurant dining system transforming static paper menus into an interactive, budget-aware, AI-concierge experience with instant table-side PayPal checkout.
 
-- The SmartDine logo lives in `static/branding/smart-dine-logo.jpeg`.
-- Store menu photography in `static/menu_items/`, separate from branding and QR codes.
-- Name each image from its menu item using lowercase words separated by hyphens, for example `chicken-biryani.webp`. The app checks `.webp`, `.jpg`, `.jpeg`, then `.png` when `image_url` is empty. A URL or repository-relative path in `menu_items.image_url` takes precedence.
-- Prefer WebP at a consistent 4:3 crop (around 1200 x 900 pixels) to keep the menu quick on mobile. Use real restaurant photography where possible; generated images should accurately represent the dish and serving size. Keep the license/source record outside the public image folder.
+---
 
-For a coherent generated set, work from the current menu item names and descriptions in `database/init_db.py`. Use one shared art direction and camera setup, then generate one image per item with only the dish, garnish, and serving vessel changing. A useful prompt template is: “Photorealistic restaurant menu photograph of [dish and description], served as a realistic [portion] in [dishware], appetizing natural texture, warm ivory tabletop, soft daylight, deep green and muted gold styling accents, overhead three-quarter angle, no text, no logo, 4:3 landscape.” Review each image against the actual recipe before publishing it. The current database has 34 available items, so add one matching image per available item before expecting every card and cart row to show a photo.
+## 🌐 Live Deployments & Demo Links
 
-To generate a WebP for every available item from the configured PostgreSQL database with Gemini, set a Google AI Studio API key in the shell (do not commit it), then run:
+- **🚀 Live Web App (Customer Experience):** [https://smartdineweb.netlify.app/](https://smartdineweb.netlify.app/)
+- **⚡ Backend API (FastAPI on Render):** [https://ai-based-menu-management-system.onrender.com](https://ai-based-menu-management-system.onrender.com)
+- **Interactive API Documentation:** [https://ai-based-menu-management-system.onrender.com/docs](https://ai-based-menu-management-system.onrender.com/docs)
+- **Table QR Scan Simulation:** [https://smartdineweb.netlify.app/?table_id=1](https://smartdineweb.netlify.app/?table_id=1)
 
-```bash
-./venv/bin/pip install -r requirements-image-generation.txt
-export GOOGLE_API_KEY="your-google-api-key"
-./venv/bin/python utils/generate_menu_images.py --provider gemini --limit 2
-./venv/bin/python utils/generate_menu_images.py --provider gemini
+---
+
+## 💡 The Problem & Solution
+
+### The Challenge
+When diners visit a restaurant, paper menus lack personalization, real-time availability, nutritional/dietary filtering, and budget guidance. Splitting bills or waiting for waitstaff with a card machine causes friction and delays table turnover.
+
+### The SmartDine Solution
+1. **Interactive QR Table Seating:** Diners scan a physical QR stand to instantly open their table's live digital cloche.
+2. **AI Dining Concierge:** A RAG-powered culinary expert powered by **Google Gemini 1.5 Flash** that parses natural language cravings (English, Roman Urdu, and typos), respects dietary needs, and explains recommendations with appetizing warmth.
+3. **Real-time Budget Guardrails:** Sets a target spending limit per dish or whole meal; alerts diners if selections exceed budget and recommends smart item swaps.
+4. **Frictionless Table-side PayPal Checkout:** Native PayPal sandbox integration enabling immediate contactless payment with real-time order creation and server-verified capture.
+5. **Live Kitchen Order Tracking:** Real-time progress updates from "In Preparation" to "Dispatched" with server assistance callouts.
+
+---
+
+## 🏗️ Architecture & Technology Stack
+
+```
+ ┌─────────────────────────────────────────────────────────────┐
+ │                      Customer Web App                       │
+ │              React 19 + TypeScript + Vite + Tailwind        │
+ │              Hosted on Netlify (PWA-ready mobile UI)        │
+ └──────────────────────────────┬──────────────────────────────┘
+                                │ HTTPS / REST / JSON
+                                ▼
+ ┌─────────────────────────────────────────────────────────────┐
+ │                    FastAPI Backend Server                   │
+ │                     Hosted on Render.com                    │
+ ├──────────────────────────────┬──────────────────────────────┤
+ │  • Order & Table Lifecycle   │  • Menu & Dynamic Ratings    │
+ │  • Budget Optimization Engine│  • PayPal Service Connector  │
+ └──────────────┬───────────────┴──────────────┬───────────────┘
+                │                              │
+                ▼                              ▼
+ ┌──────────────────────────────┐ ┌────────────────────────────┐
+ │    Google Gemini 1.5 Flash   │ │   PayPal Developer Platform │
+ │     AI Dining Concierge      │ │        (Sandbox API)       │
+ │   • RAG Context Injection    │ │ • Client SDK Order Create  │
+ │   • Roman Urdu / Typo Parsing│ │ • Server Order Capture     │
+ │   • Conversational Guardrails│ │ • Real-time Payment Settle │
+ └──────────────────────────────┘ └────────────────────────────┘
 ```
 
-This uses Gemini 3.1 Flash Image at 1K resolution and writes optimized 1200 x 900 WebP files to `static/menu_items/`. Existing files are skipped; pass `--overwrite` to regenerate them. Gemini currently does not include image output in the free API tier: its listed 1K price is about $0.067/image, or approximately $2.28 for 34 dishes, subject to current pricing, taxes, and account limits. A cheaper model is available with `--model gemini-3.1-flash-lite-image` (about $0.0336 per 1K image in the current price list).
+### Core Technologies:
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, Lucide Icons, `@paypal/react-paypal-js`.
+- **Backend:** Python 3.11, FastAPI, Uvicorn, Pydantic, Python Dotenv.
+- **AI / LLM:** Google Gemini 1.5 Flash via `google-generativeai` with dynamic RAG context injection and grounded prompt synthesis.
+- **Payments:** PayPal REST APIs (v2 Orders, capture, and JavaScript SDK).
+- **Database:** PostgreSQL (with connection pooling and fallback memory store).
 
-The OpenAI provider remains available with `export OPENAI_API_KEY="your-api-key"` followed by `./venv/bin/python utils/generate_menu_images.py --provider openai`. If you need zero API spend, run an open model locally with ComfyUI (for example SDXL) and place the approved output files in `static/menu_items/`; local generation has no per-image API charge but requires compatible hardware and setup. Generated or sourced menu photos should be checked against the actual recipe before use. The app automatically finds files by slug and displays them in menu cards and cart rows.
+---
 
-## 👥 Team Members
-- Partner 1: [Your Name]
-- Partner 2: [Partner Name]
+## 🤖 AI Dining Concierge (Gemini 1.5 Flash + RAG)
 
-## 🚀 Setup Instructions
+The AI Concierge is not a generic chatbot — it is a **hardened, domain-bounded RAG recommendation engine**:
+
+1. **Natural Language & Transliterated Query Parsing:**
+   - **English Cravings:** *"Something creamy with chicken and mild spices"*, *"Best biryani under 500"*.
+   - **Roman Urdu / Regional Phrasing:** *"Gosht wala kuch do"* (maps to tender mutton specialties), *"Meetha chahiye"* (maps to desserts like Gulab Jamun/Kheer), *"Pani do"* (maps to purified beverages).
+   - **Fuzzy Typo Normalisation:** Tolerates typos like `chiken`, `raice`, `briyani`, `vegitarian` using deterministic synonym maps and difflib similarity algorithms.
+2. **Grounded Source Retrieval (RAG):**
+   - Injects strictly verified database menu items, price snapshots, spice levels, and customer ratings into the prompt.
+   - Prevents hallucinations: Gemini is prohibited from inventing items not present in the current kitchen inventory.
+3. **Conversational Guardrails & Edge Cases:**
+   - Detects off-topic queries (e.g., *"tell me a joke"*, *"what is the weather"*) and responds with a graceful redirect message explaining its role while showcasing the day's top-rated dishes.
+   - Budget edge-case handling: If a budget is too low for matching dishes, it gracefully highlights the best value selections starting from the lowest price point.
+
+---
+
+## 💳 PayPal Integration Highlights
+
+SmartDine integrates PayPal at the core of the dining journey:
+
+1. **Client-side & Server-side Orchestration:**
+   - Uses the official `@paypal/react-paypal-js` SDK configured for sandbox currency and client authentication.
+   - Fallback architecture: Supports dual path via direct SDK `actions.order.create()` and FastAPI backend `/api/payments/paypal/create-order` + `/capture-order`.
+2. **Transparent Dining Accounting:**
+   - Calculates item subtotals, standard provincial tax, and service charges.
+   - Displays real-time breakdown before launching the PayPal modal.
+3. **Post-Payment Lifecycle:**
+   - Automatically settles orders upon capture, unlocks post-meal dish rating, and tracks kitchen fulfillment status.
+
+---
+
+## 🚀 Getting Started Locally
 
 ### Prerequisites
 - Python 3.11+
-- PostgreSQL 15+
-- Git
+- Node.js 18+ & npm
+- PayPal Developer Sandbox Account ([developer.paypal.com](https://developer.paypal.com))
+- Google AI Studio API Key ([aistudio.google.com](https://aistudio.google.com))
 
-### Installation
+### 1. Clone the Repository
+```bash
+git clone https://github.com/moeedanjum786/AI-based-menu-management-system.git
+cd AI-based-menu-management-system
+```
 
-1. **Clone repository**
-   ```bash
-   git clone https://github.com/YOUR-USERNAME/smart-menu-system.git
-   cd smart-menu-system
+### 2. Backend Setup (FastAPI)
+```bash
+# Create virtual environment
+python -m venv venv
+# Activate virtual environment
+# Windows:
+venv\Scripts\activate
+# macOS/Linux:
+source venv/bin/activate
 
-2. **Create virtual environment**
-   ```bash
-   python -m venv venv
-   venv\Scripts\activate  # Windows
-   source venv/bin/activate  # Mac/Linux
+# Install dependencies
+pip install -r requirements.txt
 
-3. **Install dependencies**
-   ```bash
-   pip install -r requirements.txt
+# Configure environment variables
+cp .env.example .env
+```
 
-4. **Create .env file**
-   ```bash
-   Copy .env.example and rename to .env
-   Update with your PostgreSQL password
+Ensure your `.env` contains:
+```env
+PORT=8001
+GEMINI_API_KEY=your_gemini_api_key
+PAYPAL_CLIENT_ID=your_paypal_sandbox_client_id
+PAYPAL_CLIENT_SECRET=your_paypal_sandbox_client_secret
+PAYPAL_ENV=sandbox
+```
 
-5. **Initialize database**
-   ```bash
-   python database/init_db.py
+Start the backend:
+```bash
+python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8001 --reload
+```
+API docs available at: `http://localhost:8001/docs`
 
-6. **Generate QR codes**
-   ```bash
-   python utils/qr_generator.py
+---
 
-7. **Run application**
-   ```bash
-   streamlit run app/customer_menu.py
+### 3. Frontend Setup (React Customer UI)
+```bash
+cd frontend/customer
+npm install
 
-8. **Regenerating QR codes with ngrok URL**
-   ```bash
-   bash start_ngrok.sh
-   python regen_qr.py https://example.ngrok-free.app
+# Configure environment variables
+# In frontend/customer/.env:
+VITE_API_BASE_URL=http://localhost:8001/api
+VITE_PAYPAL_CLIENT_ID=your_paypal_sandbox_client_id
+
+# Run local development server
+npm run dev
+```
+Open [http://localhost:5173/?table_id=1](http://localhost:5173/?table_id=1) in your mobile browser view or desktop.
+
+---
+
+## 📁 Repository Structure
+
+```
+AI-based-menu-management-system/
+├── backend/                  # FastAPI Application
+│   └── app/
+│       ├── main.py           # Primary REST API endpoints
+│       └── services/
+│           ├── ai_concierge.py    # RAG Recommendation Engine & Guardrails
+│           └── paypal_service.py  # PayPal SDK & REST API integration
+├── frontend/
+│   └── customer/             # Modern React 19 Customer Web App
+│       ├── src/
+│       │   ├── components/   # Header, AIChatbotModal, DishCard, FloatingCart
+│       │   ├── context/      # Cart, Table, and Toast state providers
+│       │   ├── pages/        # Menu, Detail, Cart, Checkout, PayPal, Tracking
+│       │   └── services/     # Typed API & PayPal connectors
+│       ├── package.json
+│       └── vite.config.ts
+├── database/                 # PostgreSQL schema and initialization
+├── static/                   # Authentic food photography and branding assets
+├── utils/                    # Budget math and QR generator scripts
+├── LICENSE                   # Open Source MIT License
+├── requirements.txt          # Python dependencies
+└── README.md                 # Project documentation
+```
+
+---
+
+## 👥 Hackathon Submission Checklist
+
+- [x] **Meaningful PayPal Integration:** Verified sandbox checkout & order creation flow.
+- [x] **Meaningful AI Integration:** Grounded Gemini 1.5 Flash RAG Concierge with Roman Urdu & typo support.
+- [x] **Functional Live Demo:** Publicly accessible on Netlify & Render.
+- [x] **Public Open Source License:** MIT License file present.
+- [x] **Setup & Architecture Documentation:** Complete step-by-step instructions provided.
+
+---
+
+## 📄 License
+This project is open-source under the terms of the [MIT License](LICENSE).
