@@ -498,19 +498,19 @@ def recommend_dishes(
         q_lower, norm_dietary, norm_spice, budget_val
     )
     if conversational_reply:
-        # Always return top-rated house specials alongside the redirect/greeting message
+        is_off_topic = any(kw in q_lower for kw in OFF_TOPIC_KEYWORDS)
+        if is_off_topic:
+            # For strictly off-topic queries, do not attach dishes; return a clear graceful guidance message
+            return {
+                "reply": conversational_reply,
+                "dishes": []
+            }
+        # For pure greetings (e.g. "hi", "hello"), introduce the dining service along with the top 3 house specials
         top_specials = sorted(
             available_dishes,
             key=lambda d: _to_float(d.get("avgRating") or d.get("rating"), 4.0),
             reverse=True,
         )[:3]
-        # For off-topic (not greeting), append a helpful menu teaser
-        is_off_topic = any(kw in q_lower for kw in OFF_TOPIC_KEYWORDS)
-        if is_off_topic:
-            conversational_reply += (
-                " In the meantime, here are our top-rated dishes of the day — "
-                "perhaps something catches your eye!"
-            )
         return {"reply": conversational_reply, "dishes": top_specials}
 
     # ── 2. Spelling normalisation ──────────────────────────────────────────
