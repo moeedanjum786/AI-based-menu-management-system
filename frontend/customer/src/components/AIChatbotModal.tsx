@@ -118,6 +118,12 @@ export const AIChatbotModal: React.FC<AIChatbotModalProps> = ({
     setBudget(null);
     setUserQuery('');
     setRecommendation(null);
+    setIsLoading(false);
+  };
+
+  const handleClose = () => {
+    handleReset();
+    onClose();
   };
 
   const handleAddToCart = (dish: MenuItem) => {
@@ -145,7 +151,7 @@ export const AIChatbotModal: React.FC<AIChatbotModalProps> = ({
             </div>
           </div>
           <button
-            onClick={onClose}
+            onClick={handleClose}
             className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
           >
             <X className="w-4 h-4" />
