@@ -38,5 +38,8 @@ desktop.ini
 # Logs
 *.log
 
+# Project Documentation Images
+images/
+
 # QR Codes (optional - uncomment if you don't want to sync QR codes)
 # static/qr_codes/*.png
