@@ -191,7 +191,7 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
                   <div className="min-h-[120px] flex flex-col justify-center">
                     <PayPalScriptProvider
                       options={{
-                        clientId: import.meta.env.VITE_PAYPAL_CLIENT_ID || 'test',
+                        clientId: import.meta.env.VITE_PAYPAL_CLIENT_ID || 'AdXwL8sDPb3A9nVXJSDJCPLTL35fTH0bPCWilxxl85mOaNHnCw3WDwtKCtRfTyMXVWtfDiN1k5VXRzjO',
                         currency: 'USD',
                         intent: 'capture',
                       }}
