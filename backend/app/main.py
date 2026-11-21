@@ -410,8 +410,8 @@ def get_menu(
                     "stars1": round((stats_by_item[iid][1] / tot) * 100),
                 }
                 pos_share = round(((stats_by_item[iid][4] + stats_by_item[iid][5]) / tot) * 100)
-            else:
-                # Realistic proportional model based on current_rating
+            elif total_rev > 0:
+                # Fallback proportional model when reviews exist in summary count
                 cr = float(to_float(r.get("current_rating") or r.get("base_rating") or 4.5))
                 s5 = max(5, min(90, round((cr / 5.0) ** 2 * 85)))
                 s4 = max(5, min(90 - s5, round((1.0 - (cr / 5.0) ** 2) * 50)))
@@ -426,22 +426,14 @@ def get_menu(
                     "stars2": s2,
                     "stars1": s1,
                 }
-                pos_share = round((pos / total_rev * 100)) if total_rev > 0 else max(80, min(98, round((cr / 5.0) * 100)))
+                pos_share = round((pos / total_rev * 100))
+            else:
+                # No reviews given yet: empty breakdown
+                breakdown = None
+                pos_share = 0
 
             # Featured reviews for this dish
             item_featured_reviews = reviews_by_item.get(iid, [])
-            if not item_featured_reviews:
-                # Authentic contextual verified quote if no reviews written yet
-                item_featured_reviews = [
-                    {
-                        "id": f"seed_{iid}_1",
-                        "author": "Verified Gourmet",
-                        "roleDescription": "Verified Table Diner",
-                        "rating": round(float(to_float(r.get("current_rating") or 4.5))),
-                        "text": f"The {r['item_name']} was freshly prepared, full of authentic taste and served hot.",
-                        "avatarInitials": "VG"
-                    }
-                ]
 
             badge = r.get("badge_label")
             if not badge:

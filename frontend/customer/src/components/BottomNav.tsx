@@ -11,10 +11,10 @@ interface BottomNavProps {
 export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) => {
   return (
     <nav className="fixed bottom-3 inset-x-0 z-30 flex justify-center px-4 pointer-events-none">
-      <div className="bg-white/95 backdrop-blur-md border border-[#F2EDE4] shadow-bottom-nav rounded-full px-3 py-1.5 flex items-center gap-1 pointer-events-auto max-w-sm w-full justify-between">
+      <div className="bg-white/95 backdrop-blur-md border border-[#F2EDE4] shadow-bottom-nav rounded-full px-2.5 py-1.5 flex items-center gap-1 pointer-events-auto max-w-sm w-full justify-between">
         <button
           onClick={() => onTabChange('menu')}
-          className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all min-h-touch ${
+          className={`flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold transition-all min-h-touch ${
             activeTab === 'menu'
               ? 'bg-primary text-white shadow-sm'
               : 'text-[#102820]/70 hover:text-primary'

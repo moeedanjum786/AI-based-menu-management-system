@@ -304,7 +304,12 @@ export const LiveOrderTrackingScreen: React.FC<LiveOrderTrackingScreenProps> = (
         {/* Demo trigger: Simulate meal complete to rate */}
         <div className="mt-4 text-center">
           <button
-            onClick={onGoToReview}
+            onClick={() => {
+              try {
+                sessionStorage.removeItem('smartdine_active_order');
+              } catch {}
+              onGoToReview();
+            }}
             className="text-xs font-bold text-secondary-800 hover:text-secondary-900 underline flex items-center justify-center gap-1 mx-auto"
           >
             <Sparkles className="w-3.5 h-3.5 text-secondary" />

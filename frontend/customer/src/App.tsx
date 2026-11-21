@@ -242,9 +242,19 @@ const MainCustomerFlow: React.FC = () => {
             orderId={confirmedOrderId || 1042}
             onReviewSubmitted={(data) => {
               setFeedbackSummary(data);
+              setConfirmedOrderId(null);
+              try {
+                sessionStorage.removeItem('smartdine_active_order');
+              } catch {}
               navigateToView('thank_you');
             }}
-            onSkip={() => navigateToView('thank_you')}
+            onSkip={() => {
+              setConfirmedOrderId(null);
+              try {
+                sessionStorage.removeItem('smartdine_active_order');
+              } catch {}
+              navigateToView('thank_you');
+            }}
           />
         );
 

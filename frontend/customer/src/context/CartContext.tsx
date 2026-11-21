@@ -143,7 +143,7 @@ function cartReducer(state: CartState, action: CartAction): CartState {
       };
     }
     case 'CLEAR_CART':
-      return { ...state, items: [] };
+      return { ...state, items: [], budgetMode: 'none', budgetAmount: 0 };
     case 'SET_BUDGET_MODE':
       return { ...state, budgetMode: action.payload };
     case 'SET_BUDGET_AMOUNT':

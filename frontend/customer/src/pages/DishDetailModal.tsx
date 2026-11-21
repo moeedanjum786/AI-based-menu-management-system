@@ -31,13 +31,8 @@ export const DishDetailModal: React.FC<DishDetailModalProps> = ({
     onGoToCart();
   };
 
-  const breakdown = dish.ratingBreakdown || {
-    stars5: 75,
-    stars4: 15,
-    stars3: 6,
-    stars2: 2,
-    stars1: 2,
-  };
+  const hasReviews = (dish.reviewCount || 0) > 0 && !!dish.ratingBreakdown;
+  const breakdown = dish.ratingBreakdown;
 
   return (
     <div className="min-h-screen bg-[#FFFDF6] pb-28">
@@ -186,83 +181,108 @@ export const DishDetailModal: React.FC<DishDetailModalProps> = ({
                   Guest Sentiment
                 </h2>
                 <p className="text-xs text-tertiary/60">
-                  Real feedback from dining tables
+                  {hasReviews ? 'Real feedback from dining tables' : 'Be the first to review this dish after dining'}
                 </p>
               </div>
-              <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-xs font-bold text-emerald-800">
-                <ThumbsUp className="w-3.5 h-3.5 text-emerald-600" />
-                <span>{dish.positiveShare}% Positive</span>
-              </div>
+              {hasReviews && dish.positiveShare > 0 ? (
+                <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-xs font-bold text-emerald-800">
+                  <ThumbsUp className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{dish.positiveShare}% Positive</span>
+                </div>
+              ) : (
+                <span className="text-[11px] font-semibold text-tertiary/50 bg-surface-muted px-2.5 py-1 rounded-full">
+                  Fresh on Menu
+                </span>
+              )}
             </div>
 
-            {/* Rating Breakdown Chart */}
-            <div className="mt-4 flex items-center gap-6">
-              <div className="text-center">
-                <div className="text-4xl font-black font-heading text-primary">
-                  {dish.avgRating.toFixed(1)}
-                </div>
-                <div className="flex justify-center gap-0.5 my-1">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-3 h-3 fill-secondary text-secondary" />
-                  ))}
-                </div>
-                <div className="text-[11px] text-tertiary/50">
-                  {dish.reviewCount} reviews
-                </div>
-              </div>
-
-              {/* Progress Bars */}
-              <div className="flex-1 space-y-1">
-                {[
-                  { star: 5, pct: breakdown.stars5 },
-                  { star: 4, pct: breakdown.stars4 },
-                  { star: 3, pct: breakdown.stars3 },
-                  { star: 2, pct: breakdown.stars2 },
-                  { star: 1, pct: breakdown.stars1 },
-                ].map(({ star, pct }) => (
-                  <div key={star} className="flex items-center gap-2 text-[11px] text-tertiary/60">
-                    <span className="w-2">{star}</span>
-                    <div className="flex-1 h-2 rounded-full bg-surface-muted overflow-hidden">
-                      <div
-                        className="h-full bg-secondary rounded-full"
-                        style={{ width: `${pct}%` }}
-                      />
+            {hasReviews && breakdown ? (
+              <>
+                {/* Rating Breakdown Chart */}
+                <div className="mt-4 flex items-center gap-6">
+                  <div className="text-center">
+                    <div className="text-4xl font-black font-heading text-primary">
+                      {dish.avgRating.toFixed(1)}
                     </div>
-                    <span className="w-6 text-right font-semibold">{pct}%</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Verified Diner Review Quotes */}
-            <div className="mt-6 space-y-3">
-              {(dish.featuredReviews || []).map((rev) => (
-                <div
-                  key={rev.id}
-                  className="p-3.5 rounded-card-sm bg-surface-muted/60 border border-surface-border"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-full bg-primary text-white text-[11px] font-bold flex items-center justify-center">
-                        {rev.avatarInitials}
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-tertiary">{rev.author}</div>
-                        <div className="text-[10px] text-tertiary/50">{rev.roleDescription}</div>
-                      </div>
-                    </div>
-                    <div className="flex gap-0.5">
-                      {[...Array(rev.rating)].map((_, i) => (
+                    <div className="flex justify-center gap-0.5 my-1">
+                      {[...Array(5)].map((_, i) => (
                         <Star key={i} className="w-3 h-3 fill-secondary text-secondary" />
                       ))}
                     </div>
+                    <div className="text-[11px] text-tertiary/50">
+                      {dish.reviewCount} review{dish.reviewCount === 1 ? '' : 's'}
+                    </div>
                   </div>
-                  <p className="text-xs text-tertiary/80 mt-2 italic leading-relaxed">
-                    "{rev.text}"
-                  </p>
+
+                  {/* Progress Bars */}
+                  <div className="flex-1 space-y-1">
+                    {[
+                      { star: 5, pct: breakdown.stars5 },
+                      { star: 4, pct: breakdown.stars4 },
+                      { star: 3, pct: breakdown.stars3 },
+                      { star: 2, pct: breakdown.stars2 },
+                      { star: 1, pct: breakdown.stars1 },
+                    ].map(({ star, pct }) => (
+                      <div key={star} className="flex items-center gap-2 text-[11px] text-tertiary/60">
+                        <span className="w-2">{star}</span>
+                        <div className="flex-1 h-2 rounded-full bg-surface-muted overflow-hidden">
+                          <div
+                            className="h-full bg-secondary rounded-full"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="w-6 text-right font-semibold">{pct}%</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              ))}
-            </div>
+
+                {/* Verified Diner Review Quotes */}
+                {dish.featuredReviews && dish.featuredReviews.length > 0 && (
+                  <div className="mt-6 space-y-3">
+                    {dish.featuredReviews.map((rev) => (
+                      <div
+                        key={rev.id}
+                        className="p-3.5 rounded-card-sm bg-surface-muted/60 border border-surface-border"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <div className="w-7 h-7 rounded-full bg-primary text-white text-[11px] font-bold flex items-center justify-center">
+                              {rev.avatarInitials}
+                            </div>
+                            <div>
+                              <div className="text-xs font-bold text-tertiary">{rev.author}</div>
+                              <div className="text-[10px] text-tertiary/50">{rev.roleDescription}</div>
+                            </div>
+                          </div>
+                          <div className="flex gap-0.5">
+                            {[...Array(rev.rating)].map((_, i) => (
+                              <Star key={i} className="w-3 h-3 fill-secondary text-secondary" />
+                            ))}
+                          </div>
+                        </div>
+                        <p className="text-xs text-tertiary/80 mt-2 italic leading-relaxed">
+                          "{rev.text}"
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              /* Professional zero-reviews state */
+              <div className="mt-4 p-5 rounded-2xl bg-surface-muted/50 border border-surface-border text-center">
+                <div className="w-10 h-10 mx-auto rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 text-base mb-2 shadow-xs">
+                  ✨
+                </div>
+                <h3 className="text-xs font-bold text-tertiary font-heading">
+                  No Table Reviews Yet
+                </h3>
+                <p className="text-[11px] text-tertiary/60 mt-1 max-w-xs mx-auto leading-relaxed">
+                  Ratings breakdown and guest impressions will appear here dynamically as verified diners order and rate this dish.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </main>
