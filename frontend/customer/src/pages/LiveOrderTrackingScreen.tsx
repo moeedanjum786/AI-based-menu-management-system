@@ -8,12 +8,16 @@ import { useTable } from '../context/TableContext';
 
 interface LiveOrderTrackingScreenProps {
   orderId?: number | null;
+  paymentMethod?: string | null;
+  onPayBill?: () => void;
   onGoToReview: () => void;
   onBackToMenu: () => void;
 }
 
 export const LiveOrderTrackingScreen: React.FC<LiveOrderTrackingScreenProps> = ({
   orderId,
+  paymentMethod,
+  onPayBill,
   onGoToReview,
   onBackToMenu,
 }) => {
@@ -264,45 +268,142 @@ export const LiveOrderTrackingScreen: React.FC<LiveOrderTrackingScreenProps> = (
             )}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-surface-border space-y-1.5 text-xs text-tertiary/70">
-            <div className="flex justify-between">
-              <span>Subtotal</span>
-              <span className="font-semibold text-tertiary">{formatPKR(order.subtotal)}</span>
-            </div>
-            {order.taxAmount > 0 && (
-              <div className="flex justify-between">
-                <span>Tax (18%)</span>
-                <span className="font-semibold text-tertiary">{formatPKR(order.taxAmount)}</span>
-              </div>
-            )}
-            {order.serviceCharge > 0 && (
-              <div className="flex justify-between">
-                <span>Service Charge (5%)</span>
-                <span className="font-semibold text-tertiary">{formatPKR(order.serviceCharge)}</span>
-              </div>
-            )}
-          </div>
+          {(() => {
+            const displayService = order.serviceCharge > 0 ? order.serviceCharge : Math.round(order.subtotal * 0.05);
 
-          {order.specialInstructions && (
-            <div className="mt-3 p-2.5 rounded-lg bg-surface-muted text-[11px] text-tertiary/70 border border-surface-border">
-              <span className="font-bold block text-tertiary">SPECIAL KITCHEN NOTE</span>
-              <span>"{order.specialInstructions}"</span>
-            </div>
-          )}
+            // If no payment method selected yet, show both bills
+            if (!paymentMethod) {
+              const cashTax = Math.round(order.subtotal * 0.18);
+              const digitalTax = Math.round(order.subtotal * 0.08);
+              const cashTotal = order.subtotal + cashTax + displayService;
+              const digitalTotal = order.subtotal + digitalTax + displayService;
 
-          <div className="mt-3 pt-3 border-t border-surface-border flex justify-between items-baseline">
-            <div>
-              <span className="text-xs font-bold text-tertiary block">Total Payable</span>
-              <span className="text-[10px] text-tertiary/50">Pay at Table / Cash & Card</span>
-            </div>
-            <span className="text-base font-black font-heading text-primary">
-              {formatPKR(order.grandTotal)}
-            </span>
-          </div>
+              return (
+                <>
+                  <div className="mt-4 pt-3 border-t border-surface-border space-y-2.5">
+                    {/* Cash Payment Bill (18% Tax) */}
+                    <div className="p-2.5 rounded-xl bg-surface-muted/60 border border-surface-border space-y-1 text-xs">
+                      <div className="flex items-center justify-between font-bold text-tertiary">
+                        <span>💵 Cash Payment Bill</span>
+                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
+                          18% Tax
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-tertiary/70">
+                        <span>Subtotal</span>
+                        <span className="font-semibold text-tertiary">{formatPKR(order.subtotal)}</span>
+                      </div>
+                      <div className="flex justify-between text-tertiary/70">
+                        <span>Tax (18%)</span>
+                        <span className="font-semibold text-tertiary">{formatPKR(cashTax)}</span>
+                      </div>
+                      <div className="flex justify-between text-tertiary/70">
+                        <span>Service Charge (5%)</span>
+                        <span className="font-semibold text-tertiary">{formatPKR(displayService)}</span>
+                      </div>
+                      <div className="pt-1 border-t border-surface-border flex justify-between items-baseline">
+                        <span className="font-black text-tertiary">Total (Cash)</span>
+                        <span className="text-sm font-black font-heading text-primary">{formatPKR(cashTotal)}</span>
+                      </div>
+                    </div>
+
+                    {/* Card / Transfer Payment Bill (8% Tax) */}
+                    <div className="p-2.5 rounded-xl bg-emerald-50/50 border border-emerald-200 space-y-1 text-xs">
+                      <div className="flex items-center justify-between font-bold text-emerald-950">
+                        <span>💳 Card / Transfer Bill</span>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                          8% Tax
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-tertiary/70">
+                        <span>Subtotal</span>
+                        <span className="font-semibold text-tertiary">{formatPKR(order.subtotal)}</span>
+                      </div>
+                      <div className="flex justify-between text-tertiary/70">
+                        <span>Tax (8%)</span>
+                        <span className="font-semibold text-tertiary">{formatPKR(digitalTax)}</span>
+                      </div>
+                      <div className="flex justify-between text-tertiary/70">
+                        <span>Service Charge (5%)</span>
+                        <span className="font-semibold text-tertiary">{formatPKR(displayService)}</span>
+                      </div>
+                      <div className="pt-1 border-t border-emerald-200/70 flex justify-between items-baseline">
+                        <span className="font-black text-emerald-950">Total (Card/Transfer)</span>
+                        <span className="text-sm font-black font-heading text-emerald-800">{formatPKR(digitalTotal)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {order.specialInstructions && (
+                    <div className="mt-3 p-2.5 rounded-lg bg-surface-muted text-[11px] text-tertiary/70 border border-surface-border">
+                      <span className="font-bold block text-tertiary">SPECIAL KITCHEN NOTE</span>
+                      <span>"{order.specialInstructions}"</span>
+                    </div>
+                  )}
+                </>
+              );
+            }
+
+            // Payment completed: show only the bill for the selected payment method
+            const isDigital = paymentMethod !== 'cash';
+            const taxPct = isDigital ? 0.08 : 0.18;
+            const displayTax = Math.round(order.subtotal * taxPct);
+            const displayGrandTotal = order.subtotal + displayTax + displayService;
+            const methodLabel = `Payment: ${paymentMethod.charAt(0).toUpperCase() + paymentMethod.slice(1)}`;
+
+            return (
+              <>
+                <div className="mt-4 pt-3 border-t border-surface-border space-y-1.5 text-xs text-tertiary/70">
+                  <div className="flex justify-between">
+                    <span>Subtotal</span>
+                    <span className="font-semibold text-tertiary">{formatPKR(order.subtotal)}</span>
+                  </div>
+                  {displayTax > 0 && (
+                    <div className="flex justify-between">
+                      <span>Tax ({isDigital ? '8%' : '18%'})</span>
+                      <span className="font-semibold text-tertiary">{formatPKR(displayTax)}</span>
+                    </div>
+                  )}
+                  {displayService > 0 && (
+                    <div className="flex justify-between">
+                      <span>Service Charge (5%)</span>
+                      <span className="font-semibold text-tertiary">{formatPKR(displayService)}</span>
+                    </div>
+                  )}
+                </div>
+
+                {order.specialInstructions && (
+                  <div className="mt-3 p-2.5 rounded-lg bg-surface-muted text-[11px] text-tertiary/70 border border-surface-border">
+                    <span className="font-bold block text-tertiary">SPECIAL KITCHEN NOTE</span>
+                    <span>"{order.specialInstructions}"</span>
+                  </div>
+                )}
+
+                <div className="mt-3 pt-3 border-t border-surface-border flex justify-between items-baseline">
+                  <div>
+                    <span className="text-xs font-bold text-tertiary block">Total Payable</span>
+                    <span className="text-[10px] text-tertiary/50">{methodLabel}</span>
+                  </div>
+                  <span className="text-base font-black font-heading text-primary">
+                    {formatPKR(displayGrandTotal)}
+                  </span>
+                </div>
+              </>
+            );
+          })()}
         </div>
 
-        {/* Demo trigger: Simulate meal complete to rate */}
-        <div className="mt-4 text-center">
+        {/* Actions: Pay the Bill (only if unpaid) & Simulate Meal Completed */}
+        <div className="mt-4 flex flex-col items-center gap-2.5 text-center">
+          {!paymentMethod && onPayBill && (
+            <button
+              onClick={onPayBill}
+              className="px-5 py-2.5 rounded-full bg-secondary text-primary-950 font-bold text-xs shadow-sm hover:opacity-95 active:scale-95 transition-all"
+            >
+              💳 Pay the Bill →
+            </button>
+          )}
+
           <button
             onClick={() => {
               try {

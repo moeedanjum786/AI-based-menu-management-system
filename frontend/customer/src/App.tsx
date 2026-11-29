@@ -56,6 +56,8 @@ const MainCustomerFlow: React.FC = () => {
     return null;
   });
   const [confirmedOrderTotal, setConfirmedOrderTotal] = useState<number>(0);
+  const [confirmedOrderSubtotal, setConfirmedOrderSubtotal] = useState<number>(0);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string | null>(null);
   const [feedbackSummary, setFeedbackSummary] = useState<any>(null);
   const [selectedCuisineId, setSelectedCuisineId] = useState<number | undefined>(undefined);
 
@@ -205,9 +207,11 @@ const MainCustomerFlow: React.FC = () => {
         return (
           <CheckoutScreen
             onBack={() => navigateToView('cart')}
-            onOrderConfirmed={(id, total) => {
+            onOrderConfirmed={(id, total, orderSubtotal) => {
               setConfirmedOrderId(id);
               setConfirmedOrderTotal(total);
+              setConfirmedOrderSubtotal(orderSubtotal);
+              setSelectedPaymentMethod(null);
               navigateToView('payment');
             }}
           />
@@ -218,7 +222,9 @@ const MainCustomerFlow: React.FC = () => {
           <PaymentScreen
             orderId={confirmedOrderId || 1042}
             grandTotal={confirmedOrderTotal}
-            onPaymentComplete={() => {
+            subtotal={confirmedOrderSubtotal}
+            onPaymentComplete={(method) => {
+              setSelectedPaymentMethod(method);
               navigateToView('order_tracking');
             }}
             onSkipToTracking={() => {
@@ -231,6 +237,8 @@ const MainCustomerFlow: React.FC = () => {
         return (
           <LiveOrderTrackingScreen
             orderId={confirmedOrderId}
+            paymentMethod={selectedPaymentMethod}
+            onPayBill={() => navigateToView('payment')}
             onGoToReview={() => navigateToView('rate_meal')}
             onBackToMenu={() => navigateToView('menu')}
           />

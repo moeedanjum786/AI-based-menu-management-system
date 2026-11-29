@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CreditCard, Banknote, ShieldCheck, CheckCircle2, ArrowRight, Sparkles, Loader2 } from 'lucide-react';
+import { CreditCard, Banknote, Landmark, ShieldCheck, CheckCircle2, ArrowRight, Sparkles, Loader2 } from 'lucide-react';
 import { PayPalScriptProvider, PayPalButtons } from '@paypal/react-paypal-js';
 import { Header } from '../components/Header';
 import { useTable } from '../context/TableContext';
@@ -10,11 +10,12 @@ import { createPayPalOrder, capturePayPalOrder, settlePayment } from '../service
 interface PaymentScreenProps {
   orderId: number;
   grandTotal: number;
+  subtotal?: number;
   onPaymentComplete: (method: string) => void;
   onSkipToTracking: () => void;
 }
 
-type PaymentMethod = 'paypal' | 'cash' | 'card';
+type PaymentMethod = 'paypal' | 'cash' | 'card' | 'online';
 
 // Exchange rate: 1 USD = 280 PKR for PayPal sandbox
 const PKR_TO_USD_RATE = 280.0;
@@ -22,6 +23,7 @@ const PKR_TO_USD_RATE = 280.0;
 export const PaymentScreen: React.FC<PaymentScreenProps> = ({
   orderId,
   grandTotal,
+  subtotal,
   onPaymentComplete,
   onSkipToTracking,
 }) => {
@@ -33,7 +35,14 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
   const [paymentSuccess, setPaymentSuccess] = useState<boolean>(false);
   const [paypalError, setPaypalError] = useState<string | null>(null);
 
-  const amountUsd = Math.max(1.0, parseFloat((grandTotal / PKR_TO_USD_RATE).toFixed(2)));
+  // Derive subtotal if not explicitly passed (grandTotal defaults to 18% tax + 5% service = 1.23x)
+  const effectiveSubtotal = subtotal && subtotal > 0 ? subtotal : Math.round(grandTotal / 1.23);
+  const taxRate = selectedMethod === 'cash' ? 0.18 : 0.08;
+  const serviceCharge = Math.round(effectiveSubtotal * 0.05);
+  const taxAmount = Math.round(effectiveSubtotal * taxRate);
+  const activeGrandTotal = effectiveSubtotal + serviceCharge + taxAmount;
+
+  const amountUsd = Math.max(1.0, parseFloat((activeGrandTotal / PKR_TO_USD_RATE).toFixed(2)));
 
   const handleCashSelection = async () => {
     setIsProcessing(true);
@@ -41,7 +50,7 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
       await settlePayment({
         orderId,
         paymentMethod: 'cash',
-        amount: grandTotal,
+        amount: activeGrandTotal,
       });
       toast.success('Cash payment selected! Please pay at the counter or your server.');
       setPaymentSuccess(true);
@@ -59,13 +68,31 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
       await settlePayment({
         orderId,
         paymentMethod: 'card',
-        amount: grandTotal,
+        amount: activeGrandTotal,
       });
       toast.success('Card terminal requested! Server is bringing the card POS to Table ' + (table?.tableNumber || '01'));
       setPaymentSuccess(true);
       setTimeout(() => onPaymentComplete('card'), 1500);
     } catch {
       toast.error('Failed to request card payment.');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleOnlineSelection = async () => {
+    setIsProcessing(true);
+    try {
+      await settlePayment({
+        orderId,
+        paymentMethod: 'online',
+        amount: activeGrandTotal,
+      });
+      toast.success('Online transfer selected! Server will bring the credentials for online transfer or you may pay at the counter.');
+      setPaymentSuccess(true);
+      setTimeout(() => onPaymentComplete('online'), 1500);
+    } catch {
+      toast.error('Failed to register online payment preference.');
     } finally {
       setIsProcessing(false);
     }
@@ -87,14 +114,14 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
           </div>
 
           <div className="text-3xl font-black font-heading text-white mt-1">
-            {formatPKR(grandTotal)}
+            {formatPKR(activeGrandTotal)}
           </div>
           <div className="text-xs text-white/70 mt-0.5">
             Approx. <span className="font-bold text-secondary">${amountUsd} USD</span> for PayPal processing
           </div>
 
           <div className="mt-3 pt-3 border-t border-primary-700/60 flex items-center justify-between text-[11px] text-white/80">
-            <span>Includes 18% GST + 5% Service Charge</span>
+            <span>Includes {selectedMethod === 'cash' ? '18%' : '8%'} GST + 5% Service Charge</span>
             <span className="flex items-center gap-1 text-secondary font-bold">
               <ShieldCheck className="w-3.5 h-3.5" /> Secure Checkout
             </span>
@@ -119,7 +146,7 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
                 Choose Payment Method
               </h2>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {/* Option 1: PayPal */}
                 <button
                   onClick={() => setSelectedMethod('paypal')}
@@ -150,7 +177,21 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
                   <span className="text-[9px] text-tertiary/60">At Table</span>
                 </button>
 
-                {/* Option 3: Cash */}
+                {/* Option 3: Online Payment */}
+                <button
+                  onClick={() => setSelectedMethod('online')}
+                  className={`p-3 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-all ${
+                    selectedMethod === 'online'
+                      ? 'border-primary bg-primary-50/70 text-primary shadow-xs'
+                      : 'border-surface-border bg-white text-tertiary/70 hover:border-primary/30'
+                  }`}
+                >
+                  <Landmark className="w-5 h-5 text-primary" />
+                  <span className="text-xs font-extrabold font-heading">Online</span>
+                  <span className="text-[9px] text-tertiary/60">8% Tax · Transfer</span>
+                </button>
+
+                {/* Option 4: Cash */}
                 <button
                   onClick={() => setSelectedMethod('cash')}
                   className={`p-3 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-all ${
@@ -161,7 +202,7 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
                 >
                   <Banknote className="w-5 h-5 text-emerald-700" />
                   <span className="text-xs font-extrabold font-heading">Cash</span>
-                  <span className="text-[9px] text-tertiary/60">At Counter</span>
+                  <span className="text-[9px] text-tertiary/60">18% Tax · Counter</span>
                 </button>
               </div>
             </div>
@@ -245,7 +286,7 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
                                   await settlePayment({
                                     orderId,
                                     paymentMethod: 'paypal',
-                                    amount: grandTotal,
+                                    amount: activeGrandTotal,
                                     transactionReference: details.id,
                                     payerEmail: details.payer?.email_address,
                                   });
@@ -299,6 +340,26 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
                   >
                     {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4 text-secondary" />}
                     <span>Request Card POS Terminal</span>
+                  </button>
+                </div>
+              )}
+
+              {selectedMethod === 'online' && (
+                <div className="text-center py-2">
+                  <div className="w-12 h-12 mx-auto rounded-full bg-surface-muted flex items-center justify-center text-primary mb-2">
+                    <Landmark className="w-6 h-6" />
+                  </div>
+                  <h4 className="text-sm font-bold font-heading text-primary">Pay via Online Transfer</h4>
+                  <p className="text-xs text-tertiary/70 mt-1 max-w-xs mx-auto leading-relaxed">
+                    Pay your bill by online transfer at the counter, or our server (<strong>{table?.assignedServer || 'Hamza R.'}</strong>) will bring the credentials for online transfer to <strong>Table {table?.tableNumber || '01'}</strong>.
+                  </p>
+                  <button
+                    onClick={handleOnlineSelection}
+                    disabled={isProcessing}
+                    className="mt-4 w-full py-3.5 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-elevated active:scale-95 transition-all"
+                  >
+                    {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4 text-secondary" />}
+                    <span>Confirm Online Payment ({formatPKR(activeGrandTotal)})</span>
                   </button>
                 </div>
               )}

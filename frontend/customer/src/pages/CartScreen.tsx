@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Trash2, Plus, Minus, ArrowRight, ShieldCheck, AlertCircle, Info, RefreshCw, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Trash2, Plus, Minus, ArrowRight, ShieldCheck, AlertCircle, Info, RefreshCw, Sparkles, CheckCircle2, CreditCard, Lightbulb, TrendingDown } from 'lucide-react';
 import { Header } from '../components/Header';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
@@ -42,7 +42,28 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   const [alternativesList, setAlternativesList] = useState<any[]>([]);
   const [loadingAlternatives, setLoadingAlternatives] = useState<boolean>(false);
 
-  // Build the dictionary format that FastAPI / budget_manager.py expects: {item_id: {name, price, quantity}}
+  // ─── Dual-bill totals (computed from raw subtotal) ──────────────────────
+  const cashTax      = Math.round(subtotal * 0.18);
+  const digitalTax   = Math.round(subtotal * 0.08);
+  const cashTotal    = subtotal + cashTax + serviceCharge;
+  const digitalTotal = subtotal + digitalTax + serviceCharge;
+
+  // ─── Budget scenario classification ─────────────────────────────────────
+  // A: Both within budget  → no warning
+  // B: Cash over, digital within → advisory (suggest digital)
+  // C: Both over           → show alternatives dialog
+  type BudgetScenario = 'A' | 'B' | 'C' | 'none';
+  const getBudgetScenario = (): BudgetScenario => {
+    if (budgetMode !== 'set' || budgetAmount <= 0) return 'none';
+    const cashOver    = cashTotal    > budgetAmount;
+    const digitalOver = digitalTotal > budgetAmount;
+    if (!cashOver && !digitalOver) return 'A';
+    if (cashOver && !digitalOver)  return 'B';
+    return 'C'; // both over
+  };
+  const budgetScenario = getBudgetScenario();
+
+  // ─── Build the dictionary format that FastAPI / budget_manager.py expects ─
   const getCartDict = () => {
     const dict: Record<number, { name: string; price: number; quantity: number }> = {};
     items.forEach((ci) => {
@@ -62,14 +83,24 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     setJustConfirmed(true);
     setTimeout(() => setJustConfirmed(false), 3000);
 
-    if (grandTotal > sliderVal) {
-      toast.warning(`Budget set to ${formatPKR(sliderVal)}. Your order exceeds it by ${formatPKR(grandTotal - sliderVal)}.`);
-      // Over budget: fetch alternatives suggestions from API
+    // Compute scenario with the newly set sliderVal directly (state hasn't updated yet)
+    const cOver = (subtotal + Math.round(subtotal * 0.18) + serviceCharge) > sliderVal;
+    const dOver = (subtotal + Math.round(subtotal * 0.08) + serviceCharge) > sliderVal;
+
+    if (!cOver && !dOver) {
+      // Scenario A — both within budget
+      toast.success(`✓ Budget of ${formatPKR(sliderVal)} confirmed! You're comfortably within budget on all payment methods.`);
+      setShowOverBudgetDialog(false);
+    } else if (cOver && !dOver) {
+      // Scenario B — cash exceeds budget, digital is within budget
+      toast.warning(`Exceeds the budget limit if using Cash payment method. Continue anyway if satisfied or see alternatives`);
       setShowOverBudgetDialog(true);
       fetchAlternatives(sliderVal);
     } else {
-      toast.success(`✓ Budget of ${formatPKR(sliderVal)} confirmed! You have ${formatPKR(sliderVal - grandTotal)} remaining.`);
-      setShowOverBudgetDialog(false);
+      // Scenario C — both methods exceed budget
+      toast.warning(`Exceeds the budget limit if using Cash payment or Card/Transfer payment method. Continue anyway if satisfied or see alternatives`);
+      setShowOverBudgetDialog(true);
+      fetchAlternatives(sliderVal);
     }
   };
 
@@ -126,8 +157,10 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       toast.warning('Please click "Confirm Budget" before placing your order.');
       return;
     }
-    if (isOverBudget && !showOverBudgetDialog) {
+    // Scenario C: both methods over budget → remind but don't block; show dialog first
+    if (budgetScenario === 'C' && !showOverBudgetDialog) {
       setShowOverBudgetDialog(true);
+      fetchAlternatives(budgetAmount);
       return;
     }
     onProceedToCheckout();
@@ -227,35 +260,66 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 
         {/* Bill Breakdown (Subtotal, Tax 18%, Service 5%, Total) */}
         <div className="mt-5 p-4 rounded-card-sm bg-white border border-surface-border shadow-soft">
-          <div className="space-y-2 text-xs">
-            <div className="flex justify-between text-tertiary/80">
-              <span>Subtotal</span>
-              <span className="font-semibold text-tertiary font-heading">
-                {formatPKR(subtotal)}
-              </span>
+          {/* Dual Bill Preview: Cash (18% Tax) vs Online/Card/PayPal (8% Tax) */}
+          <div className="space-y-3">
+            {/* Cash Payment Bill (18% Tax) */}
+            <div className="p-3 rounded-xl bg-surface-muted/60 border border-surface-border space-y-1.5 text-xs">
+              <div className="flex items-center justify-between font-bold text-tertiary mb-1">
+                <span>💵 Cash Payment Bill</span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
+                  18% Tax
+                </span>
+              </div>
+              <div className="flex justify-between text-tertiary/80">
+                <span>Subtotal</span>
+                <span className="font-semibold text-tertiary font-heading">{formatPKR(subtotal)}</span>
+              </div>
+              <div className="flex justify-between text-tertiary/80">
+                <span>Tax (18%)</span>
+                <span className="font-semibold text-tertiary font-heading">
+                  {formatPKR(Math.round(subtotal * 0.18))}
+                </span>
+              </div>
+              <div className="flex justify-between text-tertiary/80">
+                <span>Service (5%)</span>
+                <span className="font-semibold text-tertiary font-heading">{formatPKR(serviceCharge)}</span>
+              </div>
+              <div className="pt-1.5 border-t border-surface-border flex justify-between items-baseline">
+                <span className="text-sm font-black font-heading text-tertiary">Total (Cash)</span>
+                <span className="text-base font-black font-heading text-primary">
+                  {formatPKR(subtotal + serviceCharge + Math.round(subtotal * 0.18))}
+                </span>
+              </div>
             </div>
 
-            <div className="flex justify-between text-tertiary/80">
-              <span>Tax (18%)</span>
-              <span className="font-semibold text-tertiary font-heading">
-                {formatPKR(taxAmount)}
-              </span>
-            </div>
-
-            <div className="flex justify-between text-tertiary/80">
-              <span>Service (5%)</span>
-              <span className="font-semibold text-tertiary font-heading">
-                {formatPKR(serviceCharge)}
-              </span>
-            </div>
-
-            <div className="pt-2 border-t border-surface-border flex justify-between items-baseline">
-              <span className="text-base font-black font-heading text-tertiary">
-                Total
-              </span>
-              <span className="text-xl font-black font-heading text-primary">
-                {formatPKR(grandTotal)}
-              </span>
+            {/* Online / Card / PayPal Bill (8% Tax) */}
+            <div className="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between font-bold text-emerald-950 mb-1">
+                <span>💳 Online / Card / PayPal Bill</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                  8% Tax
+                </span>
+              </div>
+              <div className="flex justify-between text-tertiary/80">
+                <span>Subtotal</span>
+                <span className="font-semibold text-tertiary font-heading">{formatPKR(subtotal)}</span>
+              </div>
+              <div className="flex justify-between text-tertiary/80">
+                <span>Tax (8%)</span>
+                <span className="font-semibold text-tertiary font-heading">
+                  {formatPKR(Math.round(subtotal * 0.08))}
+                </span>
+              </div>
+              <div className="flex justify-between text-tertiary/80">
+                <span>Service (5%)</span>
+                <span className="font-semibold text-tertiary font-heading">{formatPKR(serviceCharge)}</span>
+              </div>
+              <div className="pt-1.5 border-t border-emerald-200/70 flex justify-between items-baseline">
+                <span className="text-sm font-black font-heading text-emerald-950">Total (Digital)</span>
+                <span className="text-base font-black font-heading text-emerald-800">
+                  {formatPKR(subtotal + serviceCharge + Math.round(subtotal * 0.08))}
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -328,39 +392,92 @@ export const CartScreen: React.FC<CartScreenProps> = ({
               />
 
               <div className="text-[10px] text-tertiary/50">
-                Tax 18% + service 5% included
+                All taxes &amp; service charge included
               </div>
 
-              {/* Budget Usage Bar */}
-              <div className="pt-2">
-                <div className="flex justify-between items-center text-xs font-bold text-tertiary mb-1">
-                  <span>Budget Usage</span>
-                  <span>{Math.min(100, Math.round((grandTotal / sliderVal) * 100))}%</span>
+              {/* Dual Budget Usage Bars */}
+              <div className="pt-2 space-y-2">
+                {/* Cash usage bar */}
+                <div>
+                  <div className="flex justify-between items-center text-[10px] font-bold text-tertiary mb-1">
+                    <span className="flex items-center gap-1">💵 Cash payment usage</span>
+                    <span className={cashTotal > sliderVal ? 'text-red-600' : 'text-emerald-700'}>
+                      {Math.min(100, Math.round((cashTotal / sliderVal) * 100))}%
+                      {cashTotal > sliderVal && ` · over by ${formatPKR(cashTotal - sliderVal)}`}
+                    </span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-surface-muted overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${cashTotal > sliderVal ? 'bg-red-500' : 'bg-emerald-500'}`}
+                      style={{ width: `${Math.min(100, Math.round((cashTotal / sliderVal) * 100))}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="w-full h-2.5 rounded-full bg-surface-muted overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${
-                      grandTotal > sliderVal ? 'bg-primary' : 'bg-emerald-600'
-                    }`}
-                    style={{
-                      width: `${Math.min(100, Math.round((grandTotal / sliderVal) * 100))}%`,
-                    }}
-                  />
+                {/* Card/Transfer usage bar */}
+                <div>
+                  <div className="flex justify-between items-center text-[10px] font-bold text-tertiary mb-1">
+                    <span className="flex items-center gap-1">💳 Card/Transfer usage</span>
+                    <span className={digitalTotal > sliderVal ? 'text-red-600' : 'text-emerald-700'}>
+                      {Math.min(100, Math.round((digitalTotal / sliderVal) * 100))}%
+                      {digitalTotal > sliderVal && ` · over by ${formatPKR(digitalTotal - sliderVal)}`}
+                    </span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-surface-muted overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${digitalTotal > sliderVal ? 'bg-red-500' : 'bg-emerald-500'}`}
+                      style={{ width: `${Math.min(100, Math.round((digitalTotal / sliderVal) * 100))}%` }}
+                    />
+                  </div>
                 </div>
               </div>
 
-              {/* Status Message (Over by Rs. X or Rs. X remaining) */}
-              {grandTotal > sliderVal ? (
-                <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-700 flex items-center gap-1.5">
-                  <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0" />
-                  <span>⚠️ Over by {formatPKR(grandTotal - sliderVal)}</span>
-                </div>
-              ) : (
-                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                  <span>✓ {formatPKR(sliderVal - grandTotal)} remaining</span>
-                </div>
-              )}
+              {/* ── Scenario-aware advisory message ─────────────────────── */}
+              {/* Scenario A: both within budget */}
+              {budgetMode === 'set' && !cashTotal && !digitalTotal ? null :
+                budgetMode === 'set' && sliderVal > 0 && cashTotal <= sliderVal && digitalTotal <= sliderVal ? (
+                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                    <span>✓ Within budget on all payment methods — {formatPKR(sliderVal - cashTotal)} remaining (cash)</span>
+                  </div>
+                ) :
+
+                /* Scenario B: only cash exceeds budget */
+                budgetMode === 'set' && sliderVal > 0 && cashTotal > sliderVal && digitalTotal <= sliderVal ? (
+                  <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-2">
+                    <div className="flex items-start gap-2">
+                      <Lightbulb className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-blue-900">
+                          Cash payment bill exceeds the limit
+                        </p>
+                        <p className="text-[11px] text-blue-700 mt-0.5">
+                          Card/Transfer payment bill remains in the limit
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-[10px] font-bold text-center">
+                      <div className="bg-red-50 border border-red-200 rounded-lg p-2">
+                        <span className="text-red-700 block">💵 Cash payment</span>
+                        <span className="text-red-900 font-black">{formatPKR(cashTotal)}</span>
+                        <span className="text-red-600 block">Over by {formatPKR(cashTotal - sliderVal)}</span>
+                      </div>
+                      <div className="bg-emerald-50 border border-emerald-300 rounded-lg p-2">
+                        <span className="text-emerald-700 block">💳 Card/Transfer payment</span>
+                        <span className="text-emerald-900 font-black">{formatPKR(digitalTotal)}</span>
+                        <span className="text-emerald-600 block">{formatPKR(sliderVal - digitalTotal)} to spare</span>
+                      </div>
+                    </div>
+                  </div>
+                ) :
+
+                /* Scenario C: both over budget — show nothing here, the dialog below handles it */
+                budgetMode === 'set' && sliderVal > 0 && cashTotal > sliderVal && digitalTotal > sliderVal ? (
+                  <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-700 flex items-start gap-1.5">
+                    <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+                    <span>⚠️ Your order exceeds your budget on all payment methods. Consider swapping items or adjusting your selection.</span>
+                  </div>
+                ) : null
+              }
 
               {/* Confirm Budget Button with visual feedback */}
               <button
@@ -388,40 +505,37 @@ export const CartScreen: React.FC<CartScreenProps> = ({
           )}
         </div>
 
-        {/* Streamlit Over-Budget Action Dialog (Screens 8, 9) */}
-        {showOverBudgetDialog && (
+        {/* Over-Budget Action Dialog — shown whenever any payment method exceeds budget (Scenario B or C) */}
+        {showOverBudgetDialog && (budgetScenario === 'B' || budgetScenario === 'C') && (
           <div className="mt-5 p-4 rounded-card-sm bg-red-50/70 border border-red-200 space-y-3 animate-fade-in">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-red-700">
-              <AlertCircle className="w-4 h-4" />
-              <span>You're {formatPKR(grandTotal - sliderVal)} over your {formatPKR(sliderVal)} budget</span>
+            <div className="flex items-start gap-2 text-xs font-bold text-red-800">
+              <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+              <span>
+                {budgetScenario === 'B'
+                  ? 'Exceeds the budget limit if using Cash payment method. Continue anyway if satisfied or see alternatives'
+                  : 'Exceeds the budget limit if using Cash payment or Card/Transfer payment method. Continue anyway if satisfied or see alternatives'}
+              </span>
             </div>
 
-            {/* 3 Metric Tiles (Screens 8, 9) */}
-            <div className="grid grid-cols-3 gap-2">
+            {/* 2-tile summary: your budget & best saving */}
+            <div className="grid grid-cols-2 gap-2">
               <div className="bg-emerald-50/90 border border-emerald-200 rounded-xl p-2.5 text-center">
                 <span className="text-[10px] text-emerald-800 font-bold uppercase tracking-wider block">
                   🎯 YOUR BUDGET
                 </span>
                 <span className="text-xs font-black text-emerald-950 font-heading block mt-0.5">
-                  {formatPKR(sliderVal)}
-                </span>
-              </div>
-
-              <div className="bg-amber-50/90 border border-amber-200 rounded-xl p-2.5 text-center">
-                <span className="text-[10px] text-amber-800 font-bold uppercase tracking-wider block">
-                  💳 ORDER TOTAL
-                </span>
-                <span className="text-xs font-black text-amber-950 font-heading block mt-0.5">
-                  {formatPKR(grandTotal)}
+                  {formatPKR(budgetAmount)}
                 </span>
               </div>
 
               <div className="bg-red-50/90 border border-red-200 rounded-xl p-2.5 text-center">
                 <span className="text-[10px] text-red-800 font-bold uppercase tracking-wider block">
-                  ⚠️ OVER BY
+                  ⚠️ BEST SAVING
                 </span>
                 <span className="text-xs font-black text-red-950 font-heading block mt-0.5">
-                  {formatPKR(grandTotal - sliderVal)}
+                  {digitalTotal <= cashTotal
+                    ? `Card/Transfer saves ${formatPKR(cashTotal - digitalTotal)}`
+                    : `Cash payment saves ${formatPKR(digitalTotal - cashTotal)}`}
                 </span>
               </div>
             </div>
@@ -432,6 +546,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
               </span>
 
               <div className="grid grid-cols-2 gap-2">
+                {/* Option 1: Continue anyway (always allowed) */}
                 <button
                   onClick={() => {
                     setShowOverBudgetDialog(false);
@@ -445,10 +560,11 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                   </span>
                 </button>
 
+                {/* Option 2: See smart alternatives */}
                 <button
                   onClick={() => {
                     setShowAlternatives(!showAlternatives);
-                    if (!showAlternatives) fetchAlternatives(sliderVal);
+                    if (!showAlternatives) fetchAlternatives(budgetAmount);
                   }}
                   className="p-3 rounded-xl bg-primary text-white text-center hover:bg-primary-600 shadow-sm"
                 >
@@ -457,10 +573,18 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                     <span>See Alternatives</span>
                   </span>
                   <span className="text-[11px] text-secondary font-bold block mt-1">
-                    {showAlternatives ? 'Hide Suggestions' : '🔍 See Alternatives'}
+                    {showAlternatives ? 'Hide Suggestions' : '🔍 Swap Items'}
                   </span>
                 </button>
               </div>
+
+              {/* Option 3: Dismiss and adjust manually */}
+              <button
+                onClick={() => setShowOverBudgetDialog(false)}
+                className="w-full mt-2 py-2 rounded-xl bg-surface-muted border border-surface-border text-xs font-semibold text-tertiary/70 hover:text-tertiary text-center"
+              >
+                Dismiss — I'll adjust my cart manually
+              </button>
             </div>
           </div>
         )}
@@ -535,7 +659,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 
         <div className="mt-4 p-2.5 rounded-lg bg-surface-muted flex items-start gap-2 text-[11px] text-tertiary/70">
           <Info className="w-4 h-4 text-tertiary/40 flex-shrink-0 mt-0.5" />
-          <span>Budget guard dynamically monitors inclusive total with 18% GST and 5% service charge.</span>
+          <span>Budget guide compares your order against both payment method totals (Cash 18% GST · Digital 8% GST) with 5% service charge. Final bill is confirmed at payment selection.</span>
         </div>
       </main>
 
@@ -559,7 +683,12 @@ export const CartScreen: React.FC<CartScreenProps> = ({
               onClick={handleProceedClick}
               className="flex-1 py-3.5 rounded-full bg-primary hover:bg-primary-600 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-elevated active:scale-[0.98] transition-all min-h-touch"
             >
-              <span>Place Order · {formatPKR(grandTotal)}</span>
+              <span>
+                Place Order ·{' '}
+                {digitalTotal === cashTotal
+                  ? formatPKR(cashTotal)
+                  : `${formatPKR(digitalTotal)}–${formatPKR(cashTotal)}`}
+              </span>
               <ArrowRight className="w-4 h-4 text-secondary" />
             </button>
           </div>

@@ -9,7 +9,7 @@ import { createOrder } from '../services/api';
 
 interface CheckoutScreenProps {
   onBack: () => void;
-  onOrderConfirmed: (orderId: number, grandTotal: number) => void;
+  onOrderConfirmed: (orderId: number, grandTotal: number, subtotal: number) => void;
 }
 
 export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
@@ -71,8 +71,9 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
       });
       toast.success('Order placed successfully! Transmitting to kitchen...');
       const orderTotal = grandTotal;
+      const orderSubtotal = subtotal;
       clearCart();
-      onOrderConfirmed(order.id, orderTotal);
+      onOrderConfirmed(order.id, orderTotal, orderSubtotal);
     } catch (e) {
       toast.error('Error creating order. Please try again.');
     } finally {
@@ -167,35 +168,65 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
             ))}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-surface-border space-y-1.5 text-xs">
-            <div className="flex justify-between text-tertiary/70">
-              <span>Subtotal</span>
-              <span className="font-semibold text-tertiary">{formatPKR(subtotal)}</span>
-            </div>
-            <div className="flex justify-between text-tertiary/70">
-              <span>Tax (18%)</span>
-              <span className="font-semibold text-tertiary">{formatPKR(taxAmount)}</span>
-            </div>
-            <div className="flex justify-between text-tertiary/70">
-              <span>Service Charge (5%)</span>
-              <span className="font-semibold text-tertiary">{formatPKR(serviceCharge)}</span>
-            </div>
-            <div className="flex justify-between text-tertiary/70 font-medium text-[11px] text-emerald-800">
-              <span>Service & GST included ✓</span>
-              <span className="font-bold">{formatPKR(taxAmount + serviceCharge)}</span>
-            </div>
-            <div className="pt-2 border-t border-surface-border flex justify-between items-baseline">
-              <div>
-                <span className="text-sm font-black font-heading text-tertiary block">
-                  Total Payable
-                </span>
-                <span className="text-[10px] text-secondary-800 font-medium">
-                  Pay at table after dining
+          <div className="mt-4 pt-3 border-t border-surface-border space-y-3">
+            {/* Cash Payment Bill (18% Tax) */}
+            <div className="p-3 rounded-xl bg-surface-muted/60 border border-surface-border space-y-1.5 text-xs">
+              <div className="flex items-center justify-between font-bold text-tertiary mb-1">
+                <span>💵 Cash Payment Bill</span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
+                  18% Tax
                 </span>
               </div>
-              <span className="text-xl font-black font-heading text-primary">
-                {formatPKR(grandTotal)}
-              </span>
+              <div className="flex justify-between text-tertiary/70">
+                <span>Subtotal</span>
+                <span className="font-semibold text-tertiary">{formatPKR(subtotal)}</span>
+              </div>
+              <div className="flex justify-between text-tertiary/70">
+                <span>Tax (18%)</span>
+                <span className="font-semibold text-tertiary">{formatPKR(Math.round(subtotal * 0.18))}</span>
+              </div>
+              <div className="flex justify-between text-tertiary/70">
+                <span>Service Charge (5%)</span>
+                <span className="font-semibold text-tertiary">{formatPKR(serviceCharge)}</span>
+              </div>
+              <div className="pt-1.5 border-t border-surface-border flex justify-between items-baseline">
+                <span className="text-sm font-black font-heading text-tertiary">Total (Cash)</span>
+                <span className="text-base font-black font-heading text-primary">
+                  {formatPKR(subtotal + serviceCharge + Math.round(subtotal * 0.18))}
+                </span>
+              </div>
+            </div>
+
+            {/* Online / Card / PayPal Bill (8% Tax) */}
+            <div className="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between font-bold text-emerald-950 mb-1">
+                <span>💳 Online / Card / PayPal Bill</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                  8% Tax
+                </span>
+              </div>
+              <div className="flex justify-between text-tertiary/70">
+                <span>Subtotal</span>
+                <span className="font-semibold text-tertiary">{formatPKR(subtotal)}</span>
+              </div>
+              <div className="flex justify-between text-tertiary/70">
+                <span>Tax (8%)</span>
+                <span className="font-semibold text-tertiary">{formatPKR(Math.round(subtotal * 0.08))}</span>
+              </div>
+              <div className="flex justify-between text-tertiary/70">
+                <span>Service Charge (5%)</span>
+                <span className="font-semibold text-tertiary">{formatPKR(serviceCharge)}</span>
+              </div>
+              <div className="pt-1.5 border-t border-emerald-200/70 flex justify-between items-baseline">
+                <span className="text-sm font-black font-heading text-emerald-950">Total (Digital)</span>
+                <span className="text-base font-black font-heading text-emerald-800">
+                  {formatPKR(subtotal + serviceCharge + Math.round(subtotal * 0.08))}
+                </span>
+              </div>
+            </div>
+
+            <div className="text-[10px] text-secondary-800 font-medium text-center">
+              Final bill depends on payment method selected on the next step
             </div>
           </div>
         </div>
@@ -224,45 +255,57 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
           </div>
         </div>
 
-        {/* Dining Budget Notice & Acknowledgement (Figma match) */}
-        {isOverBudget && (
-          <div className="mt-5 p-4 rounded-card-sm bg-secondary-50/90 border border-secondary-200">
-            <div className="flex items-start gap-3">
-              <div className="w-8 h-8 rounded-full bg-secondary text-primary-950 flex items-center justify-center flex-shrink-0 mt-0.5">
-                <Wallet className="w-4 h-4" />
-              </div>
-              <div>
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-secondary-900 block">
-                  DINING BUDGET NOTICE
-                </span>
-                <h4 className="text-xs font-black text-secondary-950 mt-0.5">
-                  Order exceeds dining budget by PKR {overBudgetDiff.toLocaleString()}
-                </h4>
-                <p className="text-[11px] text-secondary-800 mt-0.5">
-                  Target Budget: {formatPKR(budgetAmount)} | Current Total: {formatPKR(subtotal)}
-                </p>
-              </div>
-            </div>
+        {/* Dining Budget Notice & Acknowledgement */}
+        {(() => {
+          const cashTotal = subtotal + serviceCharge + Math.round(subtotal * 0.18);
+          const digitalTotal = subtotal + serviceCharge + Math.round(subtotal * 0.08);
+          const cashOver = budgetMode === 'set' && budgetAmount > 0 && cashTotal > budgetAmount;
+          const digitalOver = budgetMode === 'set' && budgetAmount > 0 && digitalTotal > budgetAmount;
+          if (!cashOver && !digitalOver) return null;
 
-            <div className="mt-3 p-3 rounded-xl bg-white border border-secondary-200 flex items-start gap-2.5">
-              <input
-                type="checkbox"
-                id="budgetAck"
-                checked={acknowledgedOverbudget}
-                onChange={(e) => setAcknowledgedOverbudget(e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-primary rounded cursor-pointer"
-              />
-              <label htmlFor="budgetAck" className="text-xs text-tertiary cursor-pointer leading-tight">
-                <span className="font-bold block">
-                  I understand this order exceeds my {formatPKR(budgetAmount)} budget
-                </span>
-                <span className="text-[11px] text-tertiary/60">
-                  Acknowledged for party billing and expense tracking
-                </span>
-              </label>
+          const noticeText =
+            cashOver && digitalOver
+              ? `Order exceeds budget by ${formatPKR(digitalTotal - budgetAmount)}–${formatPKR(cashTotal - budgetAmount)} on Cash payment and Card/Transfer payment`
+              : cashOver
+              ? `Order exceeds budget by ${formatPKR(cashTotal - budgetAmount)} on Cash payment`
+              : `Order exceeds budget by ${formatPKR(digitalTotal - budgetAmount)} on Card/Transfer payment`;
+
+          return (
+            <div className="mt-5 p-4 rounded-card-sm bg-secondary-50/90 border border-secondary-200">
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-full bg-secondary text-primary-950 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <Wallet className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-secondary-900 block">
+                    DINING BUDGET NOTICE
+                  </span>
+                  <h4 className="text-xs font-black text-secondary-950 mt-0.5">
+                    {noticeText}
+                  </h4>
+                </div>
+              </div>
+
+              <div className="mt-3 p-3 rounded-xl bg-white border border-secondary-200 flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  id="budgetAck"
+                  checked={acknowledgedOverbudget}
+                  onChange={(e) => setAcknowledgedOverbudget(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-primary rounded cursor-pointer"
+                />
+                <label htmlFor="budgetAck" className="text-xs text-tertiary cursor-pointer leading-tight">
+                  <span className="font-bold block">
+                    I understand this order exceeds my {formatPKR(budgetAmount)} budget
+                  </span>
+                  <span className="text-[11px] text-tertiary/60">
+                    Acknowledged for party billing and expense tracking
+                  </span>
+                </label>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </main>
 
       {/* Sticky Bottom Confirm Order Button */}
@@ -274,7 +317,11 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
             className="w-full py-4 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-50 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-elevated active:scale-[0.98] transition-all min-h-touch"
           >
             <Zap className="w-4 h-4 text-secondary fill-secondary" />
-            <span>Confirm Order · {formatPKR(grandTotal)}</span>
+            <span>
+              Confirm Order ·{' '}
+              {formatPKR(subtotal + serviceCharge + Math.round(subtotal * 0.08))}–
+              {formatPKR(subtotal + serviceCharge + Math.round(subtotal * 0.18))}
+            </span>
           </button>
 
           <button
