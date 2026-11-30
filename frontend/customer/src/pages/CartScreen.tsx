@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Trash2, Plus, Minus, ArrowRight, ShieldCheck, AlertCircle, Info, RefreshCw, Sparkles, CheckCircle2, CreditCard, Lightbulb, TrendingDown } from 'lucide-react';
+import { Trash2, Plus, Minus, ArrowRight, ShieldCheck, AlertCircle, Info, RefreshCw, Sparkles, CheckCircle2, Lightbulb } from 'lucide-react';
 import { Header } from '../components/Header';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
@@ -21,9 +21,6 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     budgetAmount,
     subtotal,
     serviceCharge,
-    taxAmount,
-    grandTotal,
-    isOverBudget,
     removeItem,
     updateQuantity,
     replaceItem,

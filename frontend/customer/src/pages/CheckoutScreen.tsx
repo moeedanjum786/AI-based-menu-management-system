@@ -25,7 +25,6 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
     taxAmount,
     grandTotal,
     isOverBudget,
-    overBudgetDiff,
     clearCart,
   } = useCart();
   const { table } = useTable();
