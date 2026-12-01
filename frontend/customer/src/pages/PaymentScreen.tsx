@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CreditCard, Banknote, Landmark, ShieldCheck, CheckCircle2, ArrowRight, Sparkles, Loader2 } from 'lucide-react';
+import { CreditCard, Banknote, Landmark, ShieldCheck, CheckCircle2, Sparkles, Loader2 } from 'lucide-react';
 import { PayPalScriptProvider, PayPalButtons } from '@paypal/react-paypal-js';
 import { Header } from '../components/Header';
 import { useTable } from '../context/TableContext';
