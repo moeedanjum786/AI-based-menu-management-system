@@ -14,10 +14,11 @@ import { PaymentScreen } from './pages/PaymentScreen';
 import { RateMealScreen } from './pages/RateMealScreen';
 import { ThankYouScreen } from './pages/ThankYouScreen';
 import { TopDishesScreen } from './pages/TopDishesScreen';
+import { AdminPortal } from './admin/AdminPortal';
 import { BottomNav } from './components/BottomNav';
 import type { NavTab } from './components/BottomNav';
 import type { MenuItem } from './types';
-import { getMenu } from './services/api';
+import { getMenu, sendAssistanceAlert } from './services/api';
 
 type AppView =
   | 'welcome'
@@ -33,6 +34,11 @@ type AppView =
   | 'rankings';
 
 const MainCustomerFlow: React.FC = () => {
+  // If /admin path is accessed, render the Staff & Kitchen Management Portal
+  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+    return <AdminPortal />;
+  }
+
   // If a table_id URL param is present, QR scan detected — skip welcome screen
   const hasTableInUrl = !!new URLSearchParams(window.location.search).get('table_id');
   const [currentView, setCurrentView] = useState<AppView>(hasTableInUrl ? 'menu' : 'welcome');
@@ -105,6 +111,7 @@ const MainCustomerFlow: React.FC = () => {
     else if (tab === 'rankings') setCurrentView('rankings');
     else if (tab === 'orders') setCurrentView('order_tracking');
     else if (tab === 'profile') {
+      sendAssistanceAlert(table?.id || 1, table?.tableNumber || 'T1');
       toast.info(`Table ${table?.tableNumber || '01'} Concierge: Server ${table?.assignedServer || 'Hamza R.'} has been summoned to your seat.`);
     }
   };
@@ -212,7 +219,7 @@ const MainCustomerFlow: React.FC = () => {
               setConfirmedOrderTotal(total);
               setConfirmedOrderSubtotal(orderSubtotal);
               setSelectedPaymentMethod(null);
-              navigateToView('payment');
+              navigateToView('order_tracking');
             }}
           />
         );
@@ -225,10 +232,7 @@ const MainCustomerFlow: React.FC = () => {
             subtotal={confirmedOrderSubtotal}
             onPaymentComplete={(method) => {
               setSelectedPaymentMethod(method);
-              navigateToView('order_tracking');
-            }}
-            onSkipToTracking={() => {
-              navigateToView('order_tracking');
+              navigateToView('rate_meal');
             }}
           />
         );

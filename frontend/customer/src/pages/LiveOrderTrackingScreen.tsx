@@ -44,28 +44,29 @@ export const LiveOrderTrackingScreen: React.FC<LiveOrderTrackingScreenProps> = (
     }
 
     setLoading(true);
-    getOrder(activeId)
-      .then((res) => {
-        if (!res) {
-          // If 404 or order items empty, clear active order so empty state displays
-          try {
-            sessionStorage.removeItem('smartdine_active_order');
-          } catch {}
-          setOrder(null);
-        } else {
-          setOrder(res);
-        }
-      })
-      .catch((err) => {
-        console.error(err);
-        try {
-          sessionStorage.removeItem('smartdine_active_order');
-        } catch {}
-        setOrder(null);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
+    const fetchLatest = () => {
+      getOrder(activeId!)
+        .then((res) => {
+          if (!res) {
+            try {
+              sessionStorage.removeItem('smartdine_active_order');
+            } catch {}
+            setOrder(null);
+          } else {
+            setOrder(res);
+          }
+        })
+        .catch((err) => {
+          console.error(err);
+        })
+        .finally(() => {
+          setLoading(false);
+        });
+    };
+
+    fetchLatest();
+    const poll = setInterval(fetchLatest, 4000);
+    return () => clearInterval(poll);
   }, [orderId]);
 
   if (loading) {
@@ -140,7 +141,16 @@ export const LiveOrderTrackingScreen: React.FC<LiveOrderTrackingScreenProps> = (
               <span>{order.statusText}</span>
             </div>
             <div className="text-3xl font-black font-heading text-primary">
-              {order.estimatedMinutesRange}
+              {(() => {
+                const o: any = order;
+                if (o.status === 'served') return 'Delivered';
+                if (o.status === 'ready') return 'Ready now';
+                if (o.status === 'in_preparation' && typeof o.slaLimitMinutes === 'number' && typeof o.elapsedMinutes === 'number') {
+                  const rem = Math.max(1, o.slaLimitMinutes - o.elapsedMinutes);
+                  return `${rem} min${rem === 1 ? '' : 's'} left`;
+                }
+                return order.estimatedMinutesRange;
+              })()}
             </div>
             <div className="text-[11px] text-tertiary/50 flex items-center gap-1 mt-0.5">
               <Clock className="w-3 h-3" />
@@ -166,78 +176,117 @@ export const LiveOrderTrackingScreen: React.FC<LiveOrderTrackingScreenProps> = (
           </div>
         </div>
 
-        {/* Live Preparation Flow Timeline (Figma 4-step vertical timeline) */}
-        <div className="mt-5 p-4 rounded-card-sm bg-white border border-surface-border shadow-soft">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-extrabold font-heading text-tertiary">
-              Live Preparation Flow
-            </h2>
-            <span className="px-2.5 py-0.5 rounded-full bg-secondary-100 text-secondary-900 text-[11px] font-bold">
-              Step 2 of 4
-            </span>
-          </div>
+        {/* Live Preparation Flow Timeline (Synced with Kitchen Status) */}
+        {(() => {
+          const st = (order as any).status || 'pending_confirmation';
+          const stepIndex =
+            st === 'served' ? 4 : st === 'ready' ? 3 : st === 'in_preparation' ? 2 : 1;
 
-          <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-surface-border">
-            {/* Step 1: Order Received (Done) */}
-            <div className="relative">
-              <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-primary text-white flex items-center justify-center">
-                <CheckCircle2 className="w-3.5 h-3.5" />
+          return (
+            <div className="mt-5 p-4 rounded-card-sm bg-white border border-surface-border shadow-soft">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-sm font-extrabold font-heading text-tertiary">
+                  Live Preparation Flow
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-secondary-100 text-secondary-900 text-[11px] font-bold">
+                  Step {stepIndex} of 4
+                </span>
               </div>
-              <div className="flex justify-between items-baseline">
-                <h4 className="text-xs font-bold text-tertiary">Order Received</h4>
-                <span className="text-[10px] text-tertiary/50">19:42</span>
-              </div>
-              <p className="text-[11px] text-tertiary/60 mt-0.5">
-                Accepted by Kitchen Display Station
-              </p>
-            </div>
 
-            {/* Step 2: In Preparation (Active) */}
-            <div className="relative">
-              <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-secondary text-primary-950 flex items-center justify-center animate-pulse">
-                <Flame className="w-3 h-3 fill-primary-950" />
-              </div>
-              <div className="flex justify-between items-baseline">
-                <div className="flex items-center gap-1.5">
-                  <h4 className="text-xs font-black text-secondary-900">In Preparation</h4>
-                  <span className="w-1.5 h-1.5 rounded-full bg-secondary" />
+              <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-surface-border">
+                {/* Step 1: Order Received */}
+                <div className="relative">
+                  <div className={`absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center ${stepIndex > 1 ? 'bg-primary text-white' : 'bg-secondary text-primary-950 animate-pulse'}`}>
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="flex justify-between items-baseline">
+                    <h4 className="text-xs font-bold text-tertiary">Order Received</h4>
+                    <span className="text-[10px] font-bold text-secondary-800">
+                      {stepIndex === 1 ? 'Awaiting Kitchen' : 'Confirmed'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-tertiary/60 mt-0.5">
+                    {stepIndex === 1
+                      ? 'Sent to Kitchen Display Station for confirmation'
+                      : 'Confirmed by Kitchen Display Station'}
+                  </p>
                 </div>
-                <span className="text-[10px] font-bold text-secondary-800">Active</span>
-              </div>
-              <div className="mt-2 p-2.5 rounded-xl bg-secondary-50/70 border border-secondary-200 text-xs text-secondary-950 leading-relaxed">
-                {order.chefNote}
-              </div>
-            </div>
 
-            {/* Step 3: Ready for Service (Pending) */}
-            <div className="relative opacity-60">
-              <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-surface-muted border border-surface-border text-tertiary/50 flex items-center justify-center">
-                🍽️
-              </div>
-              <div className="flex justify-between items-baseline">
-                <h4 className="text-xs font-bold text-tertiary">Ready for Service</h4>
-                <span className="text-[10px] text-tertiary/50">Pending</span>
-              </div>
-              <p className="text-[11px] text-tertiary/60 mt-0.5">
-                Plating inspection & table delivery
-              </p>
-            </div>
+                {/* Step 2: In Preparation */}
+                <div className={`relative ${stepIndex < 2 ? 'opacity-60' : ''}`}>
+                  <div className={`absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center ${
+                    stepIndex > 2
+                      ? 'bg-primary text-white'
+                      : stepIndex === 2
+                      ? 'bg-secondary text-primary-950 animate-pulse'
+                      : 'bg-surface-muted border border-surface-border text-tertiary/50'
+                  }`}>
+                    <Flame className="w-3 h-3" />
+                  </div>
+                  <div className="flex justify-between items-baseline">
+                    <h4 className={`text-xs ${stepIndex === 2 ? 'font-black text-secondary-900' : 'font-bold text-tertiary'}`}>
+                      In Preparation
+                    </h4>
+                    <span className="text-[10px] font-bold text-secondary-800">
+                      {stepIndex > 2 ? 'Done' : stepIndex === 2 ? 'Active' : 'Pending'}
+                    </span>
+                  </div>
+                  {stepIndex >= 2 && (
+                    <div className="mt-2 p-2.5 rounded-xl bg-secondary-50/70 border border-secondary-200 text-xs text-secondary-950 leading-relaxed">
+                      {order.chefNote}
+                    </div>
+                  )}
+                </div>
 
-            {/* Step 4: Served & Completed (Final) */}
-            <div className="relative opacity-60">
-              <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-surface-muted border border-surface-border text-tertiary/50 flex items-center justify-center">
-                ✨
+                {/* Step 3: Ready for Service */}
+                <div className={`relative ${stepIndex < 3 ? 'opacity-60' : ''}`}>
+                  <div className={`absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center ${
+                    stepIndex > 3
+                      ? 'bg-primary text-white'
+                      : stepIndex === 3
+                      ? 'bg-secondary text-primary-950 animate-pulse'
+                      : 'bg-surface-muted border border-surface-border text-tertiary/50'
+                  }`}>
+                    🍽️
+                  </div>
+                  <div className="flex justify-between items-baseline">
+                    <h4 className={`text-xs ${stepIndex === 3 ? 'font-black text-secondary-900' : 'font-bold text-tertiary'}`}>
+                      Ready for Service
+                    </h4>
+                    <span className="text-[10px] font-bold text-secondary-800">
+                      {stepIndex > 3 ? 'Done' : stepIndex === 3 ? 'Active' : 'Pending'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-tertiary/60 mt-0.5">
+                    Plating inspection &amp; table delivery
+                  </p>
+                </div>
+
+                {/* Step 4: Served & Completed */}
+                <div className={`relative ${stepIndex < 4 ? 'opacity-60' : ''}`}>
+                  <div className={`absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center ${
+                    stepIndex === 4
+                      ? 'bg-primary text-white'
+                      : 'bg-surface-muted border border-surface-border text-tertiary/50'
+                  }`}>
+                    ✨
+                  </div>
+                  <div className="flex justify-between items-baseline">
+                    <h4 className={`text-xs ${stepIndex === 4 ? 'font-black text-emerald-800' : 'font-bold text-tertiary'}`}>
+                      Served &amp; Completed
+                    </h4>
+                    <span className="text-[10px] text-tertiary/50">
+                      {stepIndex === 4 ? 'Completed' : 'Final'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-tertiary/60 mt-0.5">
+                    Table service confirmation &amp; digital bill
+                  </p>
+                </div>
               </div>
-              <div className="flex justify-between items-baseline">
-                <h4 className="text-xs font-bold text-tertiary">Served & Completed</h4>
-                <span className="text-[10px] text-tertiary/50">Final</span>
-              </div>
-              <p className="text-[11px] text-tertiary/60 mt-0.5">
-                Table service confirmation & digital bill
-              </p>
             </div>
-          </div>
-        </div>
+          );
+        })()}
 
         {/* Order Summary Recap */}
         <div className="mt-5 p-4 rounded-card-sm bg-white border border-surface-border shadow-soft">
@@ -393,12 +442,12 @@ export const LiveOrderTrackingScreen: React.FC<LiveOrderTrackingScreenProps> = (
           })()}
         </div>
 
-        {/* Actions: Pay the Bill (only if unpaid) & Simulate Meal Completed */}
+        {/* Actions: Pay the Bill (when served & unpaid) & Simulate Meal Completed */}
         <div className="mt-4 flex flex-col items-center gap-2.5 text-center">
-          {!paymentMethod && onPayBill && (
+          {!paymentMethod && onPayBill && (order as any).status === 'served' && (
             <button
               onClick={onPayBill}
-              className="px-5 py-2.5 rounded-full bg-secondary text-primary-950 font-bold text-xs shadow-sm hover:opacity-95 active:scale-95 transition-all"
+              className="px-6 py-3 rounded-full bg-secondary text-primary-950 font-bold text-sm shadow-elevated hover:opacity-95 active:scale-95 transition-all"
             >
               💳 Pay the Bill →
             </button>

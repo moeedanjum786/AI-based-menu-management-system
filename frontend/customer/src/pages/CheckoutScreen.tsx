@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Clock, ShieldCheck, Wallet, Zap } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Clock, ShieldCheck, Wallet, Zap, Receipt, MapPin } from 'lucide-react';
 import { Header } from '../components/Header';
 import { useCart } from '../context/CartContext';
 import { useTable } from '../context/TableContext';
@@ -33,16 +33,13 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
   const [specialInstructions, setSpecialInstructions] = useState('');
   const [acknowledgedOverbudget, setAcknowledgedOverbudget] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showPlacingSplash, setShowPlacingSplash] = useState(false);
+  const [countdown, setCountdown] = useState(10);
 
-  const handleConfirmOrder = async () => {
-    if (isOverBudget && !acknowledgedOverbudget) {
-      toast.warning('Please acknowledge that your order exceeds the set dining budget.');
-      return;
-    }
-
+  const submitOrderNow = async () => {
+    if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      // Build cart dictionary as expected by backend /api/orders: { [itemId]: { name, price, quantity } }
       const cartDict: Record<number, { name: string; price: number; quantity: number }> = {};
       items.forEach((ci) => {
         cartDict[ci.item.id] = {
@@ -75,10 +72,97 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
       onOrderConfirmed(order.id, orderTotal, orderSubtotal);
     } catch (e) {
       toast.error('Error creating order. Please try again.');
+      setShowPlacingSplash(false);
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  useEffect(() => {
+    if (!showPlacingSplash) return;
+    if (countdown <= 0) {
+      submitOrderNow();
+      return;
+    }
+    const timer = setTimeout(() => setCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [showPlacingSplash, countdown]);
+
+  const handleConfirmOrder = () => {
+    if (isOverBudget && !acknowledgedOverbudget) {
+      toast.warning('Please acknowledge that your order exceeds the set dining budget.');
+      return;
+    }
+    setCountdown(10);
+    setShowPlacingSplash(true);
+  };
+
+  if (showPlacingSplash) {
+    const progressPct = Math.min(100, ((10 - countdown) / 10) * 100);
+    return (
+      <div className="min-h-screen bg-[#FFFDF6] flex flex-col justify-between px-4 py-8">
+        <div className="max-w-md w-full mx-auto bg-white rounded-2xl border border-surface-border shadow-soft p-6 space-y-5 mt-6">
+          <div className="flex flex-col items-center text-center space-y-3">
+            <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+              <Receipt className="w-7 h-7 text-primary" />
+            </div>
+            <h2 className="text-xl font-black font-heading text-primary">
+              Placing your order...
+            </h2>
+            <div className="w-full h-2 rounded-full bg-surface-muted overflow-hidden">
+              <div
+                className="h-full bg-secondary rounded-full transition-all duration-1000 ease-linear"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+            <p className="text-xs text-tertiary/60 font-semibold">
+              Sending to kitchen in {countdown}s · You can still modify your cart
+            </p>
+          </div>
+
+          <div className="pt-3 border-t border-surface-border space-y-2.5 text-xs">
+            <div className="flex items-center gap-2 text-tertiary font-bold">
+              <MapPin className="w-4 h-4 text-primary" />
+              <span>The Royal Mughal Court · Table {table?.tableNumber || 'T1'}</span>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-surface-border space-y-1.5">
+            {items.map((ci) => (
+              <div key={ci.item.id} className="flex justify-between text-xs text-tertiary">
+                <span className="font-semibold">
+                  {ci.quantity}× {ci.item.name}
+                </span>
+                <span className="font-bold text-primary">
+                  {formatPKR(ci.item.price * ci.quantity)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="max-w-md w-full mx-auto space-y-2.5 pb-4">
+          <button
+            onClick={submitOrderNow}
+            disabled={isSubmitting}
+            className="w-full py-3.5 rounded-full bg-primary hover:bg-primary-600 disabled:opacity-50 text-white font-bold text-sm shadow-elevated transition-all"
+          >
+            {isSubmitting ? 'Sending to Kitchen...' : 'Confirm Order'}
+          </button>
+          <button
+            onClick={() => {
+              setShowPlacingSplash(false);
+              onBack();
+            }}
+            disabled={isSubmitting}
+            className="w-full py-3.5 rounded-full bg-white border border-surface-border text-tertiary font-bold text-sm hover:bg-surface-muted transition-all"
+          >
+            Modify Order ({countdown}s)
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#FFFDF6] pb-32">

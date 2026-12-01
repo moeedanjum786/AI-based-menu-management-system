@@ -12,7 +12,6 @@ interface PaymentScreenProps {
   grandTotal: number;
   subtotal?: number;
   onPaymentComplete: (method: string) => void;
-  onSkipToTracking: () => void;
 }
 
 type PaymentMethod = 'paypal' | 'cash' | 'card' | 'online';
@@ -25,7 +24,6 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
   grandTotal,
   subtotal,
   onPaymentComplete,
-  onSkipToTracking,
 }) => {
   const { table, restaurant } = useTable();
   const toast = useToast();
@@ -383,17 +381,6 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
                   </button>
                 </div>
               )}
-            </div>
-
-            {/* Skip to Live Order Tracking */}
-            <div className="mt-4 text-center">
-              <button
-                onClick={onSkipToTracking}
-                className="text-xs text-tertiary/60 hover:text-primary font-semibold flex items-center justify-center gap-1 mx-auto underline"
-              >
-                <span>Track Kitchen Order Progress First</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
             </div>
           </>
         )}

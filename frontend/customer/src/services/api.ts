@@ -328,3 +328,84 @@ export async function settlePayment(payload: {
   }
   return { success: false, error: 'Network error' };
 }
+
+// ----------------------------------------------------------------
+// MODULE 4: STAFF AUTH, KITCHEN MANAGEMENT & CANCELLATION
+// ----------------------------------------------------------------
+export async function adminLogin(username: string, password: string): Promise<{ success: boolean; token?: string; username?: string; error?: string }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    if (res.ok) return res.json();
+    const err = await res.json().catch(() => ({}));
+    return { success: false, error: err.detail || 'Invalid credentials' };
+  } catch {
+    return { success: false, error: 'Network error' };
+  }
+}
+
+export async function cancelOrder(orderId: number): Promise<{ success: boolean; order?: any; error?: string }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/orders/${orderId}/cancel`, { method: 'POST' });
+    if (res.ok) return res.json();
+    const err = await res.json().catch(() => ({}));
+    return { success: false, error: err.detail || 'Unable to cancel order' };
+  } catch {
+    return { success: false, error: 'Network error' };
+  }
+}
+
+export async function getKitchenOrders(): Promise<{ orders: any[] }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/kitchen/orders`);
+    if (res.ok) return res.json();
+  } catch (e) {
+    console.warn('getKitchenOrders API failed:', e);
+  }
+  return { orders: [] };
+}
+
+export async function updateKitchenOrderStatus(
+  orderId: number,
+  status: 'in_preparation' | 'ready' | 'served'
+): Promise<{ success: boolean; order?: any; error?: string }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/kitchen/orders/${orderId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) return res.json();
+    const err = await res.json().catch(() => ({}));
+    return { success: false, error: err.detail || 'Failed to update status' };
+  } catch {
+    return { success: false, error: 'Network error' };
+  }
+}
+
+export async function sendAssistanceAlert(tableId: number, tableNumber: string): Promise<void> {
+  try {
+    await fetch(`${API_BASE_URL}/assistance`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tableId, tableNumber }),
+    });
+  } catch {}
+}
+
+export async function getKitchenAssistanceAlerts(): Promise<{ alerts: any[] }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/kitchen/assistance`);
+    if (res.ok) return res.json();
+  } catch {}
+  return { alerts: [] };
+}
+
+export async function dismissAssistanceAlert(alertId: number): Promise<void> {
+  try {
+    await fetch(`${API_BASE_URL}/kitchen/assistance/${alertId}/dismiss`, { method: 'POST' });
+  } catch {}
+}

@@ -590,30 +590,34 @@ def place_new_order(payload: CreateOrderInput):
             except Exception as e:
                 print(f"Error saving order_item {iid}: {e}")
 
-    # Calculate realistic prep time from ordered items
-    max_prep_minutes = 15
+    # Determine if order is beverages-only vs normal dishes for SLA & prep time
+    categories_found = []
     for iid in payload.cart.keys():
-        row = execute_query_dict("SELECT prep_time FROM menu_items WHERE item_id = %s", (int(iid),))
-        if row and row[0].get("prep_time"):
-            import re
-            nums = [int(n) for n in re.findall(r'\d+', row[0]["prep_time"])]
-            if nums:
-                max_prep_minutes = max(max_prep_minutes, max(nums))
+        row = execute_query_dict("SELECT category FROM menu_items WHERE item_id = %s", (int(iid),))
+        if row and row[0].get("category"):
+            categories_found.append(str(row[0]["category"]).strip().lower())
 
-    est_prep_range = f"{max(5, max_prep_minutes - 5)}–{max_prep_minutes} mins"
+    has_beverages_only = len(categories_found) > 0 and all("beverage" in c or "drink" in c for c in categories_found)
+    est_prep_range = "10–15 mins" if has_beverages_only else "20–35 mins"
+    sla_limit_minutes = 15 if has_beverages_only else 30
+
+    from datetime import datetime, timezone
+    now_iso = datetime.now(timezone.utc).isoformat()
 
     order_record = {
         "id": order_id,
         "orderNumber": f"#{order_id}",
         "tableId": payload.tableId,
         "tableNumber": payload.tableNumber,
-        "status": "in_preparation",
-        "statusText": "IN KITCHEN PREPARATION",
+        "status": "pending_confirmation",
+        "statusText": "AWAITING KITCHEN CONFIRMATION",
         "estimatedMinutesRange": est_prep_range,
+        "slaLimitMinutes": sla_limit_minutes,
+        "hasBeveragesOnly": has_beverages_only,
         "placedAgoText": "Placed just now",
         "serverName": "Hamza R.",
         "chefName": "Chef Tariq",
-        "chefNote": "Chef Tariq is preparing your order with fresh ingredients.",
+        "chefNote": "Order sent to kitchen. Waiting for chef confirmation.",
         "items": [
             {
                 "orderItemId": idx + 1,
@@ -634,7 +638,9 @@ def place_new_order(payload: CreateOrderInput):
         "serviceCharge": totals["service_charge"],
         "grandTotal": totals["grand_total"],
         "specialInstructions": payload.specialInstructions,
-        "createdAt": "Just now"
+        "createdAt": "Just now",
+        "createdAtIso": now_iso,
+        "confirmedAtIso": None,
     }
 
     ORDERS_STORE[order_id] = order_record
@@ -647,7 +653,7 @@ def place_new_order(payload: CreateOrderInput):
 def get_order_details(order_id: int):
     order = ORDERS_STORE.get(order_id)
     if order:
-        return order
+        return _compute_order_timing(order)
 
     # Try querying from DB
     db_order = execute_query_dict("SELECT * FROM orders WHERE order_id = %s", (order_id,))
@@ -964,4 +970,154 @@ def api_settle_payment(payload: SettlePaymentInput):
         "paymentStatus": status,
         "message": f"Payment method recorded as {method.capitalize()}."
     }
+
+
+# ----------------------------------------------------------------
+# 12. MODULE 4: STAFF AUTH, KITCHEN MANAGEMENT & CANCELLATION
+# ----------------------------------------------------------------
+class AdminLoginInput(BaseModel):
+    username: str
+    password: str
+
+
+class UpdateOrderStatusInput(BaseModel):
+    status: str  # 'in_preparation' | 'ready' | 'served'
+
+
+@app.post("/api/admin/login")
+def admin_login(payload: AdminLoginInput):
+    expected_user = os.getenv("ADMIN_USERNAME", "admin")
+    expected_pass = os.getenv("ADMIN_PASSWORD", "smartdine123")
+    if payload.username.strip() == expected_user and payload.password == expected_pass:
+        return {
+            "success": True,
+            "token": "smartdine-staff-session",
+            "role": "manager",
+            "username": expected_user,
+        }
+    raise HTTPException(status_code=401, detail="Invalid staff credentials")
+
+
+def _compute_order_timing(order: dict) -> dict:
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc)
+    created_iso = order.get("createdAtIso")
+    elapsed_seconds = 0
+    if created_iso:
+        try:
+            created_dt = datetime.fromisoformat(created_iso)
+            elapsed_seconds = max(0, int((now - created_dt).total_seconds()))
+        except Exception:
+            elapsed_seconds = 0
+
+    elapsed_minutes = elapsed_seconds // 60
+    sla_limit = order.get("slaLimitMinutes", 30)
+    status = order.get("status", "pending_confirmation")
+    is_delayed = status not in ("served", "cancelled") and elapsed_minutes >= sla_limit
+    can_customer_cancel = status == "pending_confirmation" and elapsed_seconds <= 120
+    remaining_cancel_seconds = max(0, 120 - elapsed_seconds) if can_customer_cancel else 0
+
+    return {
+        **order,
+        "elapsedMinutes": elapsed_minutes,
+        "elapsedSeconds": elapsed_seconds,
+        "slaLimitMinutes": sla_limit,
+        "isDelayed": is_delayed,
+        "canCustomerCancel": can_customer_cancel,
+        "remainingCancelSeconds": remaining_cancel_seconds,
+    }
+
+
+@app.post("/api/orders/{order_id}/cancel")
+def cancel_order(order_id: int):
+    order = ORDERS_STORE.get(order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    timed = _compute_order_timing(order)
+    if order["status"] != "pending_confirmation":
+        raise HTTPException(status_code=400, detail="Order already confirmed by kitchen and cannot be cancelled")
+    if not timed["canCustomerCancel"]:
+        raise HTTPException(status_code=400, detail="2-minute cancellation window has expired")
+
+    order["status"] = "cancelled"
+    order["statusText"] = "CANCELLED BY CUSTOMER"
+    order["chefNote"] = "Order was cancelled by the customer within the 2-minute window."
+    execute_query("UPDATE orders SET order_status = %s WHERE order_id = %s", ("cancelled", order_id))
+
+    return {"success": True, "order": _compute_order_timing(order)}
+
+
+@app.get("/api/kitchen/orders")
+def get_kitchen_orders():
+    orders = [_compute_order_timing(o) for o in ORDERS_STORE.values()]
+    orders.sort(key=lambda x: x["id"], reverse=True)
+    return {"orders": orders}
+
+
+@app.patch("/api/kitchen/orders/{order_id}/status")
+def update_kitchen_order_status(order_id: int, payload: UpdateOrderStatusInput):
+    order = ORDERS_STORE.get(order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order["status"] == "cancelled":
+        raise HTTPException(status_code=400, detail="Cannot update a cancelled order")
+
+    from datetime import datetime, timezone
+    new_status = payload.status
+    status_meta = {
+        "in_preparation": ("IN KITCHEN PREPARATION", "Chef Tariq is preparing your order with fresh ingredients."),
+        "ready": ("READY FOR SERVICE", "Plating complete — ready for table delivery."),
+        "served": ("SERVED & COMPLETED", "Delivered to table. Enjoy your meal!"),
+    }
+    if new_status not in status_meta:
+        raise HTTPException(status_code=400, detail="Invalid status transition")
+
+    order["status"] = new_status
+    order["statusText"], order["chefNote"] = status_meta[new_status]
+    if new_status == "in_preparation" and not order.get("confirmedAtIso"):
+        order["confirmedAtIso"] = datetime.now(timezone.utc).isoformat()
+
+    execute_query("UPDATE orders SET order_status = %s WHERE order_id = %s", (new_status, order_id))
+    return {"success": True, "order": _compute_order_timing(order)}
+
+
+ASSISTANCE_ALERTS: list[dict] = []
+
+
+class AssistanceInput(BaseModel):
+    tableId: int = 1
+    tableNumber: str = "T1"
+
+
+@app.post("/api/assistance")
+def request_assistance(payload: AssistanceInput):
+    from datetime import datetime, timezone
+    alert = {
+        "id": len(ASSISTANCE_ALERTS) + 1,
+        "tableId": payload.tableId,
+        "tableNumber": payload.tableNumber,
+        "message": f"Table {payload.tableNumber} is calling for assistance",
+        "createdAt": datetime.now(timezone.utc).isoformat(),
+        "dismissed": False,
+    }
+    ASSISTANCE_ALERTS.append(alert)
+    return {"success": True, "alert": alert}
+
+
+@app.get("/api/kitchen/assistance")
+def get_assistance_alerts():
+    active = [a for a in ASSISTANCE_ALERTS if not a.get("dismissed")]
+    active.sort(key=lambda x: x["id"], reverse=True)
+    return {"alerts": active}
+
+
+@app.post("/api/kitchen/assistance/{alert_id}/dismiss")
+def dismiss_assistance_alert(alert_id: int):
+    for a in ASSISTANCE_ALERTS:
+        if a["id"] == alert_id:
+            a["dismissed"] = True
+            return {"success": True}
+    raise HTTPException(status_code=404, detail="Alert not found")
+
 

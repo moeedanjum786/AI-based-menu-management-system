@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { Table, Restaurant } from '../types';
-import { getTables, getRestaurantInfo } from '../services/api';
+import { getTables, getRestaurantInfo, sendAssistanceAlert } from '../services/api';
 
 interface TableContextType {
   restaurant: Restaurant;
@@ -106,6 +106,7 @@ export const TableProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const triggerCallServer = () => {
     setCallServerStatus('Summoning Server...');
+    sendAssistanceAlert(table?.id || 1, table?.tableNumber || 'T1');
     setTimeout(() => {
       setCallServerStatus(`Server ${table?.assignedServer || 'Hamza R.'} notified!`);
       setTimeout(() => setCallServerStatus(null), 3000);
